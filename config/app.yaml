@@ -1,0 +1,110 @@
+# Indian Legal Agentic RAG - Application Configuration
+
+app:
+  name: "indian-legal-agentic-rag"
+  version: "0.1.0"
+  environment: "development"
+  log_level: "INFO"
+  log_format: "json"  # json or console
+
+paths:
+  raw_data_dir: "data/raw"
+  interim_data_dir: "data/interim"
+  processed_data_dir: "data/processed"
+  index_dir: "data/indexes"
+  manifest_dir: "data/manifests"
+  output_dir: "outputs"
+  log_dir: "outputs/logs"
+
+data:
+  # Dataset configurations
+  datasets:
+    - name: "indiclegalqa_original"
+      path: "data/raw/IndicLegalQA Dataset_10K.json"
+      format: "json"
+      description: "Original IndicLegalQA dataset"
+    - name: "indiclegalqa_revised"
+      path: "data/raw/IndicLegalQA Dataset_10K_Revised.json"
+      format: "json"
+      description: "Revised IndicLegalQA dataset"
+    - name: "statute_candidates"
+      path: "data/raw/statute_candidates.parquet"
+      format: "parquet"
+      description: "Statute candidate passages"
+    - name: "dev_queries"
+      path: "data/raw/dev_queries.parquet"
+      format: "parquet"
+      description: "Development queries with relevance labels"
+
+  # Processing settings
+  chunk_size: 512
+  chunk_overlap: 50
+  min_chunk_size: 100
+  max_chunk_size: 1024
+
+embedding:
+  model_name: "sentence-transformers/all-MiniLM-L6-v2"
+  device: "cpu"  # cpu or cuda
+  batch_size: 32
+  normalize_embeddings: true
+
+llm:
+  provider: "nvidia"  # none, openai, anthropic, gemini, nvidia, groq
+  model: "nvidia/nemotron-3-ultra"
+  temperature: 0.0
+  max_tokens: 2048
+  timeout: 60
+  max_retries: 3
+  # Free-tier only mode - requires explicit provider/model, validates against allowlist
+  free_tier_only: true
+  # Explicit provider and model (required when free_tier_only=True)
+  # Options: gemini, nvidia, groq
+  explicit_provider: "nvidia"
+  # Exact model ID from free-tier allowlist (NVIDIA Nemotron 3 Ultra)
+  explicit_model: "nvidia/nemotron-3-ultra"
+  # Provider-specific configuration
+  provider_config: {}
+
+agent:
+  max_tool_calls: 80
+  max_iterations: 10
+  evidence_threshold: 0.7
+  enable_case_tools: true
+  enable_statute_tools: true
+  enable_full_document_lookup: true
+
+retrieval:
+  default_top_k: 20
+  bm25_weight: 0.5
+  semantic_weight: 0.5
+  rrf_k: 60
+
+evaluation:
+  split: "test"
+  metrics:
+    - "recall@5"
+    - "recall@10"
+    - "mrr@10"
+    - "citation_precision"
+    - "citation_recall"
+    - "unsupported_claim_rate"
+    - "latency_ms"
+    - "tool_calls"
+  baselines:
+    - "closed_book"
+    - "standard_rag"
+    - "agentic_rag"
+    - "agentic_rag_no_case"
+    - "agentic_rag_no_statute"
+    - "agentic_rag_no_full_doc"
+
+evidence_policy:
+  verification_backend: "jaccard"  # jaccard, crossencoder, nli, hybrid
+  min_support_threshold: 0.3
+  require_source_validation: true
+  crossencoder_model: "cross-encoder/ms-marco-MiniLM-L6-v2"
+  nli_model: "cross-encoder/nli-deberta-v3-small"
+  nli_entailment_threshold: 0.5
+  nli_contradiction_threshold: 0.5
+  enable_negation_detection: true
+  device: "cpu"

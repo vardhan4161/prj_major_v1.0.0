@@ -1,0 +1,57 @@
+# Free-Tier LLM Evaluation Configuration
+# This configuration is for evaluating the RAG system using real free-tier LLM APIs.
+#
+# IMPORTANT:
+# 1. Set free_tier_only: true (default)
+# 2. Set explicit_provider to one of: gemini, nvidia, groq
+# 3. Set explicit_model to an exact model ID from the free-tier allowlist
+# 4. This config will NOT run without explicit --confirm flag
+# 5. Mock provider results are kept separate in outputs/evaluations/mock/
+
+evaluation:
+  free_tier:
+    provider: ""  # REQUIRED: gemini, nvidia, or groq
+    model: ""     # REQUIRED: exact model ID from free-tier allowlist
+    free_tier_only: true
+    max_cases: 20
+    questions_file: "data/raw/dev_queries.parquet"
+
+  methods:
+    - name: "closed_book"
+      type: "closed_book"
+      config: {}
+    - name: "standard_rag"
+      type: "standard_rag_rrf"
+      config:
+        backend: "rrf"
+        top_k: 10
+        use_case_law: true
+        use_statutes: true
+    - name: "agentic_rag"
+      type: "agentic_rag"
+      config:
+        max_tool_calls: 10
+        max_iterations: 5
+        enable_case_tools: true
+        enable_statute_tools: true
+        enable_full_document_lookup: true
+
+  metrics:
+    - "answer_correctness"
+    - "citation_precision"
+    - "citation_recall"
+    - "unsupported_claim_rate"
+    - "retrieval_recall@5"
+    - "retrieval_recall@10"
+    - "retrieval_mrr@10"
+    - "tool_calls"
+    - "latency_ms"
+    - "tokens_used"
+    - "provider"
+    - "model"
+    - "date"
+    - "errors"
+
+  output:
+    dir: "outputs/evaluations/free_tier"
+    separate_mock_results: true

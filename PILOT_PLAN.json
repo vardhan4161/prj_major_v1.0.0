@@ -1,0 +1,147 @@
+{
+  "pilot_plan": {
+    "version": "1.0",
+    "date": "2026-10-29",
+    "status": "awaiting_approval",
+    "approval_required": true,
+    "max_spend_usd": 50.0
+  },
+  "provider_options": {
+    "recommended": {
+      "provider": "openai",
+      "model": "gpt-4o-mini",
+      "reason": "Lower cost (~$0.025/case), strong legal reasoning, good citation adherence"
+    },
+    "alternative": {
+      "provider": "anthropic",
+      "model": "claude-3-5-haiku-20241022",
+      "reason": "Excellent legal reasoning, larger context window, slightly higher cost (~$0.046/case)"
+    }
+  },
+  "budget": {
+    "max_total_usd": 50.0,
+    "estimated_cost_usd": {
+      "test_split_only_95_cases": {
+        "gpt-4o-mini": 2.38,
+        "claude-3-5-haiku": 4.37
+      },
+      "dev_plus_test_189_cases": {
+        "gpt-4o-mini": 4.73,
+        "claude-3-5-haiku": 8.69
+      },
+      "full_dev_queries_627_cases": {
+        "gpt-4o-mini": 15.68,
+        "claude-3-5-haiku": 28.84
+      }
+    },
+    "buffer_usd": 10.0,
+    "cost_tracking": "Per-case token counting with running total"
+  },
+  "evaluation_design": {
+    "splits": {
+      "primary": "test",
+      "test_cases": 95,
+      "dev_cases": 94,
+      "train_cases": 438,
+      "split_seed": 42,
+      "split_file": "data/splits/splits_info.json"
+    },
+    "baselines": [
+      "closed_book",
+      "standard_rag_bm25",
+      "standard_rag_faiss",
+      "standard_rag_rrf",
+      "agentic_rag",
+      "agentic_rag_no_case",
+      "agentic_rag_no_statute",
+      "agentic_rag_no_full_doc"
+    ],
+    "metrics": {
+      "primary": [
+        "citation_precision",
+        "citation_recall",
+        "citation_f1",
+        "unsupported_claim_rate",
+        "evidence_strength_distribution",
+        "verification_rate"
+      ],
+      "secondary": [
+        "latency_ms",
+        "tool_calls_count",
+        "iterations_count",
+        "answer_status_distribution"
+      ],
+      "qualitative": [
+        "manual_review_sample_size": 10,
+        "hallucination_check": true,
+        "citation_accuracy_check": true,
+        "legal_reasoning_quality": true
+      ]
+    },
+    "verification_backend": "hybrid",
+    "evidence_threshold": 0.7
+  },
+  "execution_plan": {
+    "phase_1": {
+      "name": "Test Split Evaluation",
+      "description": "Run all 7 baselines on 95 held-out test cases",
+      "cases": 95,
+      "estimated_duration_minutes": 30,
+      "output": "outputs/evaluations/real_provider_test_<timestamp>.json"
+    },
+    "phase_2": {
+      "name": "Dev Split Evaluation",
+      "description": "Run all 7 baselines on 94 dev cases for development comparison",
+      "cases": 94,
+      "estimated_duration_minutes": 30,
+      "output": "outputs/evaluations/real_provider_dev_<timestamp>.json"
+    },
+    "phase_3": {
+      "name": "Analysis & Reporting",
+      "description": "Generate aggregate comparison, statistical tests, qualitative review",
+      "output": "outputs/evaluations/real_provider_summary.csv, real_provider_analysis.md"
+    }
+  },
+  "configuration_changes_required": {
+    "config/app.yaml": {
+      "llm.provider": "openai",  // or "anthropic"
+      "llm.model": "gpt-4o-mini",  // or "claude-3-5-haiku-20241022"
+      "llm.temperature": 0.0,
+      "llm.max_tokens": 2048,
+      "evidence_policy.verification_backend": "hybrid",
+      "evidence_policy.min_support_threshold": 0.6,
+      "evidence_policy.enable_legal_boosters": true
+    },
+    "environment_variables": {
+      "OPENAI_API_KEY": "REQUIRED - Set before execution",
+      "ANTHROPIC_API_KEY": "ALTERNATIVE - Set if using Anthropic"
+    }
+  },
+  "commands": {
+    "set_provider_openai": "Set-Item -Path Env:OPENAI_API_KEY -Value \"sk-...\"",
+    "set_provider_anthropic": "Set-Item -Path Env:ANTHROPIC_API_KEY -Value \"sk-ant-...\"",
+    "run_test_split": "python scripts/run_evaluation.py --split test --max-cases 95",
+    "run_dev_split": "python scripts/run_evaluation.py --split dev --max-cases 94",
+    "run_controlled_test": "python scripts/run_controlled_baseline_comparison.py --split test",
+    "run_controlled_dev": "python scripts/run_controlled_baseline_comparison.py --split dev"
+  },
+  "success_criteria": {
+    "citation_f1_improvement": "Agentic RAG > Standard RAG RRF (statistically significant, p<0.05)",
+    "unsupported_claim_reduction": "Agentic RAG < Standard RAG (lower unsupported claims)",
+    "latency_acceptable": "Agentic RAG < 30s per question (p95)",
+    "evidence_strength": ">50% STRONG or MODERATE ratings",
+    "verification_rate": ">70% citations VERIFIED"
+  },
+  "risk_mitigation": {
+    "rate_limiting": "Built-in retry with exponential backoff (max_retries=3)",
+    "cost_monitoring": "Per-API-call token tracking, hard stop at $50",
+    "timeout": "60s per API call, 300s per case max",
+    "partial_results": "Results saved incrementally per case"
+  },
+  "approval": {
+    "user_must_confirm": "I approve a maximum spend of $50 for the real-LLM pilot evaluation using OpenAI gpt-4o-mini (or Anthropic claude-3-5-haiku) on the test split (95 cases) and optionally dev split (94 cases).",
+    "approval_timestamp": null,
+    "approved_by": null,
+    "approved_provider": null
+  }
+}

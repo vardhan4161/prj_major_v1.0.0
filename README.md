@@ -1,0 +1,118 @@
+# Indian Legal Agentic RAG System
+
+An agentic Retrieval-Augmented Generation system for Indian legal question answering, inspired by the methodology from "Agentic RAG for Legal Question Answering in Civil Law: Evidence From the Korean Bar Examination" (IEEE Access, 2026), adapted for Indian legal sources.
+
+## Overview
+
+This system implements a bounded agent that can:
+- Interpret legal questions
+- Choose appropriate legal tools (case search, statute search, document retrieval)
+- Retrieve evidence iteratively
+- Generate answers with traceable citations
+- Return `INSUFFICIENT_EVIDENCE` when evidence is inadequate
+
+## Project Structure
+
+```
+indian_legal_agentic_rag/
+├── config/                 # Configuration files
+├── data/                   # Data directories (raw, interim, processed, indexes, manifests)
+├── docs/                   # Documentation
+├── notebooks/              # Jupyter notebooks for exploration
+├── scripts/                # CLI scripts for ingestion, indexing, querying, evaluation
+├── src/indian_legal_rag/   # Main source code
+│   ├── data/               # Data loading, validation, normalization
+│   ├── ingestion/          # Chunking and ingestion pipeline
+│   ├── retrieval/          # BM25, semantic, RRF retrieval
+│   ├── legal_tools/        # Five legal tools
+│   ├── agent/              # Agentic orchestrator
+│   ├── generation/         # Answer generation
+│   ├── evaluation/         # Evaluation metrics and runners
+│   └── cli.py              # CLI entry point
+├── tests/                  # Unit, integration, and evaluation tests
+├── outputs/                # Generated outputs (audit, evaluations, logs)
+└── .github/workflows/      # CI/CD pipelines
+```
+
+## Quick Start
+
+### Prerequisites
+
+- Python 3.11+
+- Windows 11 (tested) / Linux / macOS
+- Virtual environment recommended
+
+### Installation
+
+```powershell
+# Create and activate virtual environment
+python -m venv .venv
+.venv\Scripts\activate
+
+# Install dependencies
+pip install -r requirements.txt
+
+# Copy environment template
+cp .env.example .env
+# Edit .env with your configuration
+```
+
+### Configuration
+
+Edit the configuration files in `config/`:
+- `app.yaml` - General application settings
+- `retrieval.yaml` - Retrieval parameters (BM25, semantic, RRF)
+- `evaluation.yaml` - Evaluation settings
+
+### Data Ingestion
+
+```powershell
+# Audit datasets
+python scripts/audit_datasets.py
+
+# Ingest and process data
+python scripts/ingest_data.py
+
+# Build retrieval indexes
+python scripts/build_index.py
+```
+
+### Running Queries
+
+```powershell
+# Single query
+python scripts/run_query.py --question "What is the limitation period for filing a civil suit?"
+
+# Batch evaluation
+python scripts/run_evaluation.py --config config/evaluation.yaml
+```
+
+## Legal Tools
+
+The system implements five independently testable legal tools:
+
+1. **search_cases** - Search case law by query
+2. **get_case_content** - Retrieve full case content by ID
+3. **search_statutes** - Search statutes by query
+4. **get_statute_content** - Retrieve full statute content by ID
+5. **list_statute_articles** - List articles/sections of a statute
+
+## Architecture
+
+See [ARCHITECTURE.md](docs/ARCHITECTURE.md) for detailed architecture documentation.
+
+## Dataset Information
+
+See [DATA_AUDIT.md](docs/DATA_AUDIT.md) for dataset audit findings.
+
+## Evaluation
+
+See [EXPERIMENT_PROTOCOL.md](docs/EXPERIMENT_PROTOCOL.md) for evaluation methodology.
+
+## License
+
+This project is for research purposes. Legal datasets used may have their own licenses.
+
+## Limitations
+
+See [LIMITATIONS.md](docs/LIMITATIONS.md) for known limitations.

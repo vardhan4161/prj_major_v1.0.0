@@ -1,0 +1,135 @@
+# Indian Legal Agentic RAG - Evaluation Configuration
+
+evaluation:
+  # Dataset splits to evaluate
+  splits:
+    - "test"
+    - "validation"
+
+  # Number of samples to evaluate (null = all)
+  max_samples: null
+
+  # Random seed for reproducibility
+  seed: 42
+
+  # Metrics to compute
+  metrics:
+    retrieval:
+      - name: "recall@5"
+        k: 5
+      - name: "recall@10"
+        k: 10
+      - name: "mrr@10"
+        k: 10
+      - name: "ndcg@10"
+        k: 10
+
+    answer:
+      - name: "exact_match"
+      - name: "f1_score"
+      - name: "rouge_l"
+      - name: "semantic_similarity"
+        model: "sentence-transformers/all-MiniLM-L6-v2"
+
+    citation:
+      - name: "citation_precision"
+      - name: "citation_recall"
+      - name: "citation_f1"
+      - name: "unsupported_claim_rate"
+      - name: "hallucination_rate"
+
+    efficiency:
+      - name: "latency_ms"
+      - name: "tool_calls"
+      - name: "retrieval_rounds"
+      - name: "tokens_used"
+      - name: "api_cost_usd"
+
+  # Baseline configurations to compare
+  baselines:
+    - name: "closed_book"
+      description: "LLM without any retrieval"
+      enabled: true
+      config:
+        retrieval_enabled: false
+        agent_enabled: false
+
+    - name: "standard_rag"
+      description: "Single-round retrieval + generation"
+      enabled: true
+      config:
+        retrieval_enabled: true
+        agent_enabled: false
+        top_k: 10
+        fusion_method: "rrf"
+
+    - name: "agentic_rag"
+      description: "Full agentic RAG with all tools"
+      enabled: true
+      config:
+        retrieval_enabled: true
+        agent_enabled: true
+        max_tool_calls: 10
+        max_iterations: 5
+        enable_case_tools: true
+        enable_statute_tools: true
+        enable_full_document_lookup: true
+
+    - name: "agentic_rag_no_case"
+      description: "Agentic RAG without case law tools"
+      enabled: true
+      config:
+        retrieval_enabled: true
+        agent_enabled: true
+        max_tool_calls: 10
+        max_iterations: 5
+        enable_case_tools: false
+        enable_statute_tools: true
+        enable_full_document_lookup: true
+
+    - name: "agentic_rag_no_statute"
+      description: "Agentic RAG without statute tools"
+      enabled: true
+      config:
+        retrieval_enabled: true
+        agent_enabled: true
+        max_tool_calls: 10
+        max_iterations: 5
+        enable_case_tools: true
+        enable_statute_tools: false
+        enable_full_document_lookup: true
+
+    - name: "agentic_rag_no_full_doc"
+      description: "Agentic RAG without full document lookup"
+      enabled: true
+      config:
+        retrieval_enabled: true
+        agent_enabled: true
+        max_tool_calls: 10
+        max_iterations: 5
+        enable_case_tools: true
+        enable_statute_tools: true
+        enable_full_document_lookup: false
+
+  # Output settings
+  output:
+    dir: "outputs/evaluations"
+    save_predictions: true
+    save_retrieval_results: true
+    save_agent_traces: true
+    format: "jsonl"
+
+  # Statistical testing
+  statistical_testing:
+    enabled: false
+    alpha: 0.05
+    method: "bootstrap"
+    n_bootstrap: 1000
+
+  # LLM judge settings (for answer correctness)
+  llm_judge:
+    enabled: false
+    provider: "openai"
+    model: "gpt-4o-mini"
+    temperature: 0.0
+    prompt_template: "evaluation/prompts/llm_judge.txt"

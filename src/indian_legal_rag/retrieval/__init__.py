@@ -1,0 +1,1 @@
+"""Retrieval module for Indian Legal Agentic RAG."""

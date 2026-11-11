@@ -1,0 +1,1 @@
+"""Legal tools module for Indian Legal Agentic RAG."""

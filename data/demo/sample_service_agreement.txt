@@ -1,0 +1,232 @@
+SYNTHETIC SAMPLE AGREEMENT — NOT A REAL LEGAL CONTRACT
+
+================================================================================
+SERVICE AGREEMENT
+================================================================================
+
+This Service Agreement ("Agreement") is entered into on this 1st day of January, 2025 ("Effective Date"),
+
+BY AND BETWEEN
+
+TechNova Solutions Private Limited, a company incorporated under the Companies Act, 2013, having its registered office at 4th Floor, Cyber Towers, HITEC City, Hyderabad, Telangana 500081, India ("Service Provider" or "TechNova"),
+
+AND
+
+Apex Retail India Limited, a company incorporated under the Companies Act, 2013, having its registered office at 12th Floor, World Trade Center, Brigade Gateway, Malleswaram, Bengaluru, Karnataka 560055, India ("Client" or "Apex Retail").
+
+(Collectively referred to as the "Parties" and individually as a "Party")
+
+================================================================================
+CLAUSE 1: PARTIES AND RECITALS
+================================================================================
+
+1.1 The Service Provider is engaged in the business of providing software development, cloud infrastructure management, and IT consulting services.
+
+1.2 The Client is engaged in the business of e-commerce retail operations and requires specialized IT services to support its digital platform.
+
+1.3 The Parties wish to enter into this Agreement to set forth the terms and conditions under which the Service Provider shall provide the Services to the Client.
+
+================================================================================
+CLAUSE 2: SCOPE OF SERVICES
+================================================================================
+
+2.1 The Service Provider shall provide the following services to the Client ("Services"):
+    (a) Development and maintenance of the Client's e-commerce platform backend APIs;
+    (b) Cloud infrastructure management on AWS and Azure platforms;
+    (c) Database optimization and performance monitoring;
+    (d) 24/7 production support with incident response;
+    (e) Quarterly security assessments and vulnerability scanning;
+    (f) Technical documentation and knowledge transfer sessions.
+
+2.2 The Services shall be performed in accordance with the Service Level Agreement attached as Schedule A ("SLA").
+
+2.3 The Service Provider shall assign a dedicated team of at least five (5) qualified engineers, including one (1) Technical Lead and one (1) DevOps Engineer, to perform the Services.
+
+2.4 The Client shall provide timely access to all necessary systems, documentation, and personnel required for the Service Provider to perform the Services.
+
+2.5 Any changes to the Scope of Services shall be documented in a written Change Order signed by both Parties.
+
+================================================================================
+CLAUSE 3: PAYMENT OBLIGATIONS
+================================================================================
+
+3.1 In consideration for the Services, the Client shall pay the Service Provider a monthly retainer fee of INR 25,00,000 (Indian Rupees Twenty-Five Lakhs Only) ("Monthly Fee"), payable in advance on the 1st day of each calendar month.
+
+3.2 The Monthly Fee shall be subject to an annual escalation of eight percent (8%) on each anniversary of the Effective Date.
+
+3.3 In addition to the Monthly Fee, the Client shall reimburse the Service Provider for all pre-approved third-party cloud infrastructure costs incurred on behalf of the Client, provided such costs are supported by valid invoices from the cloud service providers.
+
+3.4 Payment shall be made via electronic fund transfer to the Service Provider's designated bank account within fifteen (15) days of receipt of invoice ("Payment Period").
+
+3.5 In the event of late payment, the Client shall pay interest at the rate of eighteen percent (18%) per annum from the due date until the date of actual payment.
+
+3.6 The Client may withhold payment only for disputed amounts, provided the Client notifies the Service Provider of the dispute in writing within ten (10) days of invoice receipt, specifying the amount and basis of the dispute.
+
+3.7 All amounts payable under this Agreement are exclusive of applicable taxes (including GST), which shall be borne by the Client.
+
+================================================================================
+CLAUSE 4: CONTRACT DURATION AND RENEWAL
+================================================================================
+
+4.1 This Agreement shall commence on the Effective Date and continue for an initial term of twenty-four (24) months ("Initial Term"), unless terminated earlier in accordance with Clause 5.
+
+4.2 Upon expiration of the Initial Term, this Agreement shall automatically renew for successive periods of twelve (12) months each ("Renewal Term"), unless either Party provides written notice of non-renewal at least sixty (60) days prior to the expiration of the then-current term.
+
+4.3 During any Renewal Term, the Monthly Fee shall be subject to the annual escalation specified in Clause 3.2.
+
+================================================================================
+CLAUSE 5: TERMINATION
+================================================================================
+
+5.1 Either Party may terminate this Agreement by providing ninety (90) days' prior written notice to the other Party ("Termination Notice Period").
+
+5.2 Either Party may terminate this Agreement immediately upon written notice if the other Party:
+    (a) commits a material breach of this Agreement that remains uncured for thirty (30) days after receiving written notice of such breach;
+    (b) becomes insolvent, files for bankruptcy, or has a receiver appointed over its assets;
+    (c) ceases to carry on business in the ordinary course.
+
+5.3 The Service Provider may terminate this Agreement immediately if the Client fails to pay any undisputed amount due within forty-five (45) days of the due date.
+
+5.4 Upon termination or expiration of this Agreement:
+    (a) The Client shall pay all fees and expenses accrued up to the termination date;
+    (b) The Service Provider shall deliver all work product, documentation, and access credentials to the Client;
+    (c) The Service Provider shall provide reasonable transition assistance for a period of thirty (30) days ("Transition Period") at no additional cost, provided the Client reimburses actual travel and accommodation expenses;
+    (d) All licenses granted under this Agreement shall terminate, except for the Client's perpetual, non-exclusive license to use the work product for its internal business purposes.
+
+5.5 Termination shall not affect the Parties' accrued rights, obligations, or liabilities as of the termination date.
+
+================================================================================
+CLAUSE 6: CONFIDENTIALITY
+================================================================================
+
+6.1 Each Party acknowledges that it may receive Confidential Information from the other Party in connection with this Agreement. "Confidential Information" includes all non-public information, whether oral, written, electronic, or in any other form, disclosed by one Party to the other, including but not limited to: trade secrets, business plans, financial data, customer lists, technical data, source code, algorithms, system architectures, and pricing information.
+
+6.2 The Receiving Party shall:
+    (a) hold all Confidential Information in strict confidence;
+    (b) not disclose Confidential Information to any third party without the Disclosing Party's prior written consent, except as permitted under Clause 6.3;
+    (c) use Confidential Information solely for the purpose of performing its obligations under this Agreement;
+    (c) protect Confidential Information using at least the same degree of care it uses to protect its own confidential information, but in no event less than reasonable care.
+
+6.3 The Receiving Party may disclose Confidential Information to its employees, contractors, and professional advisors who have a need to know, provided they are bound by confidentiality obligations no less restrictive than those in this Agreement.
+
+6.4 The obligations of confidentiality shall not apply to information that:
+    (a) is or becomes publicly available through no fault of the Receiving Party;
+    (b) was known to the Receiving Party prior to disclosure;
+    (c) is independently developed by the Receiving Party without use of the Confidential Information;
+    (d) is rightfully received from a third party without restriction on disclosure.
+
+6.5 The confidentiality obligations under this Clause 6 shall survive termination or expiration of this Agreement for a period of five (5) years.
+
+6.6 Upon termination or at the Disclosing Party's request, the Receiving Party shall promptly return or destroy all Confidential Information and certify such return or destruction in writing.
+
+================================================================================
+CLAUSE 7: LIABILITY AND INDEMNIFICATION
+================================================================================
+
+7.1 The Service Provider's total aggregate liability under this Agreement, whether in contract, tort (including negligence), or otherwise, shall not exceed the total fees paid by the Client to the Service Provider in the twelve (12) months immediately preceding the event giving rise to the claim ("Liability Cap").
+
+7.2 Neither Party shall be liable for any indirect, incidental, special, consequential, or punitive damages, including loss of profits, data, business opportunity, or goodwill, even if advised of the possibility of such damages.
+
+7.3 The Liability Cap in Clause 7.1 shall not apply to:
+    (a) the Service Provider's obligations under Clause 6 (Confidentiality);
+    (b) the Service Provider's indemnification obligations under Clause 7.4;
+    (c) liability arising from fraud, willful misconduct, or gross negligence;
+    (d) liability for death or personal injury caused by negligence.
+
+7.4 The Service Provider shall indemnify, defend, and hold harmless the Client and its officers, directors, and employees from and against any third-party claims, damages, losses, and expenses (including reasonable legal fees) arising from:
+    (a) the Service Provider's infringement of any intellectual property rights in the course of providing the Services;
+    (b) the Service Provider's breach of Clause 6 (Confidentiality);
+    (c) the Service Provider's violation of applicable laws in performing the Services.
+
+7.5 The Client shall indemnify, defend, and hold harmless the Service Provider and its officers, directors, and employees from and against any third-party claims arising from:
+    (a) the Client's content, data, or materials provided to the Service Provider;
+    (b) the Client's breach of this Agreement;
+    (c) the Client's violation of applicable laws.
+
+================================================================================
+CLAUSE 8: DISPUTE RESOLUTION
+================================================================================
+
+8.1 Any dispute, controversy, or claim arising out of or relating to this Agreement ("Dispute") shall be resolved in accordance with this Clause 8.
+
+8.2 The Parties shall first attempt to resolve the Dispute through good faith negotiation between senior representatives of each Party within thirty (30) days of written notice of the Dispute.
+
+8.3 If the Dispute is not resolved through negotiation, it shall be referred to mediation under the Mediation Rules of the Mediation and Conciliation Project Committee of the Supreme Court of India ("MCPC Rules"). The mediation shall be held in Bengaluru, India, in the English language.
+
+8.4 If the Dispute is not resolved through mediation within sixty (60) days of the mediation request, either Party may refer the Dispute to arbitration under the Arbitration and Conciliation Act, 1996. The arbitration shall be conducted by a sole arbitrator appointed by mutual agreement, or failing agreement, by the Indian Council of Arbitration. The seat of arbitration shall be Bengaluru, India. The language of arbitration shall be English. The award shall be final and binding.
+
+8.5 Notwithstanding the foregoing, either Party may seek urgent injunctive relief from any court of competent jurisdiction to protect its Confidential Information or intellectual property rights.
+
+8.6 This Agreement shall be governed by and construed in accordance with the laws of India. The courts of Bengaluru shall have exclusive jurisdiction over any proceedings not subject to arbitration.
+
+================================================================================
+CLAUSE 9: INTELLECTUAL PROPERTY
+================================================================================
+
+9.1 All work product, deliverables, inventions, improvements, and intellectual property created by the Service Provider in the course of performing the Services ("Work Product") shall be the exclusive property of the Client upon full payment of all fees due.
+
+9.2 The Service Provider hereby assigns to the Client all rights, title, and interest in the Work Product, including all copyrights, patents, trade secrets, and other intellectual property rights.
+
+9.3 The Service Provider retains a non-exclusive, royalty-free license to use general knowledge, skills, and techniques developed during the engagement for other clients, provided no Confidential Information is disclosed.
+
+9.4 The Client grants the Service Provider a non-exclusive, royalty-free license to use the Client's trademarks and logos solely for the purpose of performing the Services and for reference purposes in the Service Provider's marketing materials (subject to prior written approval of the specific use).
+
+================================================================================
+CLAUSE 10: FORCE MAJEURE
+================================================================================
+
+10.1 Neither Party shall be liable for any failure or delay in performance due to events beyond its reasonable control, including natural disasters, pandemics, war, terrorism, government actions, labor disputes, internet infrastructure failures, or cloud service provider outages ("Force Majeure Event").
+
+10.2 The affected Party shall promptly notify the other Party of the Force Majeure Event and its expected duration.
+
+10.3 If a Force Majeure Event continues for more than sixty (60) consecutive days, the non-affected Party may terminate this Agreement without liability.
+
+================================================================================
+CLAUSE 11: GENERAL PROVISIONS
+================================================================================
+
+11.1 This Agreement constitutes the entire agreement between the Parties and supersedes all prior discussions, negotiations, and agreements.
+
+11.2 No amendment to this Agreement shall be effective unless in writing and signed by authorized representatives of both Parties.
+
+11.3 If any provision of this Agreement is held invalid or unenforceable, the remaining provisions shall continue in full force and effect.
+
+11.4 Neither Party may assign this Agreement without the other Party's prior written consent, except that either Party may assign to an affiliate or in connection with a merger, acquisition, or sale of substantially all assets.
+
+11.5 All notices under this Agreement shall be in writing and delivered by email (with acknowledgment) or registered post to the addresses set forth in the preamble.
+
+11.6 This Agreement may be executed in counterparts, each of which shall be deemed an original.
+
+================================================================================
+SCHEDULE A: SERVICE LEVEL AGREEMENT (SLA)
+================================================================================
+
+A.1 Availability: The Service Provider shall maintain 99.5% monthly uptime for production APIs, measured over each calendar month.
+
+A.2 Incident Response Times:
+    - Critical (P1 - Production Down): 30 minutes acknowledgment, 4 hours resolution
+    - High (P2 - Major Feature Impaired): 1 hour acknowledgment, 8 hours resolution
+    - Medium (P3 - Minor Feature Impaired): 4 hours acknowledgment, 2 business days resolution
+    - Low (P4 - Enhancement/Cosmetic): 1 business day acknowledgment, 5 business days resolution
+
+A.3 Monthly Reporting: The Service Provider shall provide a monthly performance report including uptime metrics, incident summary, and upcoming maintenance windows.
+
+A.4 Scheduled Maintenance: The Service Provider shall provide at least seven (7) days' written notice for scheduled maintenance windows, which shall not exceed four (4) hours per month during off-peak hours (10 PM - 6 AM IST).
+
+================================================================================
+SIGNATURES
+================================================================================
+
+IN WITNESS WHEREOF, the Parties have executed this Agreement as of the Effective Date.
+
+FOR TECHNOVA SOLUTIONS PRIVATE LIMITED:
+______________________________
+Name: Rajesh Kumar
+Title: Chief Executive Officer
+Date: January 1, 2025
+
+FOR APEX RETAIL INDIA LIMITED:
+______________________________
+Name: Priya Sharma
+Title: Chief Technology Officer
+Date: January 1, 2025

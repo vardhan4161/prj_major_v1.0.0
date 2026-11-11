@@ -1,0 +1,71 @@
+# Indian Legal Agentic RAG - Retrieval Configuration
+
+bm25:
+  enabled: true
+  k1: 1.5
+  b: 0.75
+  epsilon: 0.25
+  index_path: "data/indexes/bm25_index.pkl"
+  metadata_path: "data/indexes/bm25_metadata.parquet"
+
+semantic:
+  enabled: true
+  model_name: "sentence-transformers/all-MiniLM-L6-v2"
+  device: "cpu"
+  batch_size: 32
+  normalize_embeddings: true
+  index_path: "data/indexes/faiss_index"
+  metadata_path: "data/indexes/semantic_metadata.parquet"
+  index_type: "flat"  # flat, ivf, hnsw
+  # IVF settings (if index_type: ivf)
+  nlist: 100
+  nprobe: 10
+  # HNSW settings (if index_type: hnsw)
+  m: 16
+  ef_construction: 200
+  ef_search: 64
+
+fusion:
+  method: "rrf"  # rrf, linear, max
+  rrf_k: 60
+  weights:
+    bm25: 0.5
+    semantic: 0.5
+  top_k: 20
+
+reranking:
+  enabled: false
+  model_name: "cross-encoder/ms-marco-MiniLM-L-6-v2"
+  top_k: 50
+  batch_size: 16
+
+retrieval:
+  default_top_k: 10
+  max_top_k: 100
+  min_score_threshold: 0.0
+  enable_metadata_filter: true
+  snippet_length: 300
+  snippet_overlap: 50
+
+# Source-specific settings
+sources:
+  cases:
+    bm25_fields: ["case_name", "court", "judgment_text", "citation"]
+    semantic_fields: ["judgment_text", "summary"]
+    metadata_fields: ["case_id", "case_name", "court", "date", "citation", "url"]
+    id_field: "case_id"
+    content_field: "judgment_text"
+
+  statutes:
+    bm25_fields: ["title", "section_text", "chapter"]
+    semantic_fields: ["section_text", "title"]
+    metadata_fields: ["statute_id", "title", "year", "section_number", "url"]
+    id_field: "statute_id"
+    content_field: "section_text"
+
+  precedents:
+    bm25_fields: ["case_name", "court", "judgment_text", "keywords"]
+    semantic_fields: ["judgment_text", "summary"]
+    metadata_fields: ["precedent_id", "case_name", "court", "date", "citation"]
+    id_field: "precedent_id"
+    content_field: "judgment_text"

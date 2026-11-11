@@ -1,0 +1,1 @@
+"""Ingestion module for Indian Legal Agentic RAG."""
