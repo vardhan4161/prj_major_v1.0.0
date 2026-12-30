@@ -22,6 +22,7 @@ from indian_legal_rag.logging_config import get_logger
 
 # Add scripts to path for index loading
 sys.path.insert(0, str(Path(__file__).parent.parent.parent / "scripts"))
+from .citations import lookup, scope, SOURCES
 from .library import DOCS, CASE, local_results
 from build_index import BM25Index, FAISSIndex, reciprocal_rank_fusion
 
@@ -1173,7 +1174,7 @@ class LegalTools:
         Returns:
             ToolResult with list of matching statute provisions
         """
-        if not (self.index_dir / "bm25_statute_candidates.pkl").exists():
+        if lookup(query) is not None or scope(query) or not (self.index_dir / "bm25_statute_candidates.pkl").exists():
             data = local_results(query, top_k or self.default_top_k, backend or self.default_backend,
                                  cases=False, include_text=include_text)
             return ToolResult(success=True, data=data, metadata={"corpus":"bundled"})
@@ -1262,7 +1263,7 @@ class LegalTools:
         Returns:
             ToolResult with full statute provision content
         """
-        if not (self.index_dir / "bm25_statute_candidates.pkl").exists():
+        if str(statute_id) in SOURCES or not (self.index_dir / "bm25_statute_candidates.pkl").exists():
             doc = DOCS.get(str(statute_id))
             if not doc or (doc is CASE) != False:
                 return ToolResult(success=False, error="Unknown bundled source")
@@ -1416,7 +1417,7 @@ class LegalTools:
         Returns:
             ToolResult with list of statute provisions/sections
         """
-        if not (self.index_dir / "bm25_statute_candidates.pkl").exists():
+        if str(statute_id) in SOURCES or not (self.index_dir / "bm25_statute_candidates.pkl").exists():
             if statute_id:
                 result = self.get_statute_content(statute_id)
                 if result.success:

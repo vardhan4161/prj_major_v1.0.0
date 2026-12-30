@@ -313,7 +313,7 @@ def review(text, facts, agentic=True, temporal=True):
             if re.search("consent", body, re.I):
                 queries.append("Section 14")
         for q in queries:
-            for d, excerpt, _ in library().search(q, 2):
+            for d, excerpt, _ in library().search("Indian Contract Act " + q, 2):
                 if d["id"] != "1224074" and d["id"] not in refs:
                     refs.append(d["id"])
         if matched:

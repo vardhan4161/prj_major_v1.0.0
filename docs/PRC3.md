@@ -1,5 +1,7 @@
 # LexIndia AI contract review
 
+[Statute coverage, lookup examples and source editions](STATUTES.md)
+
 ## Run from the repository root
 
 Use Python 3.12 and Node 24. The local route needs no provider account or private index.

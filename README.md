@@ -1,5 +1,7 @@
 # LexIndia AI
 
+[IPC sections and constitutional articles](docs/STATUTES.md)
+
 [Contract review setup, demonstration, source licenses and pilot results](docs/PRC3.md)
 
 Run the FastAPI server on port 8001 and the Vite client on port 5173. The bundled collection supports offline research. Historical checks cover Section 28 of the Indian Contract Act. Review all findings with a qualified professional.

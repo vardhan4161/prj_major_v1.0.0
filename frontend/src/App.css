@@ -1047,3 +1047,7 @@ body {
 .finding summary {cursor:pointer;color:#1e3a5f;font-weight:600}
 .finding p,.source-reader p {white-space:pre-wrap;margin:10px 0}
 .source-reader {position:fixed;inset:8vh auto auto 10vw;width:80vw;max-height:80vh;overflow:auto;border:1px solid #ccd5df;border-radius:10px;padding:28px;box-shadow:0 0 0 100vmax #142b4566;z-index:20;line-height:1.6}
+.law-picker {color:var(--color-primary);font-size:14px;line-height:1.5}
+.law-picker summary {cursor:pointer;font-weight:600}
+.law-picker label,.law-picker small {display:block;margin-top:10px}
+.law-picker select {display:block;width:100%;margin-top:5px}

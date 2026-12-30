@@ -297,6 +297,51 @@ function ToolTrace({ trace }: { trace: any[] }) {
 // ============================================================
 
 const blankFacts={agreement:'',receipt:'',paid:'',parties:'',jurisdiction:'Unknown',guarantee:'unknown',confirmed:false}
+type Entry = {id:string, number:string, title:string, omitted:boolean}
+function LawPicker({choose}:{choose:(q:string)=>void}) {
+  const [book,setBook]=useState('IPC')
+  const [entries,setEntries]=useState<Entry[]>([])
+  const [notice,setNotice]=useState('')
+  const [entry,setEntry]=useState('')
+  const [parts,setParts]=useState<string[]>([])
+  const [part,setPart]=useState('')
+  const prefix=book==='COI'?'Article ':'IPC '
+  useEffect(()=>{
+    const abort=new AbortController()
+    fetch(API_BASE+'/laws/'+book,{signal:abort.signal})
+      .then(r=>{if(!r.ok)throw Error();return r.json()})
+      .then(data=>{setEntries(data.entries);setNotice(data.notice)})
+      .catch(()=>{if(!abort.signal.aborted)setNotice('Cannot load the law index. Check the API connection.')})
+    return ()=>abort.abort()
+  },[book])
+  useEffect(()=>{
+    if(!entry)return
+    const abort=new AbortController()
+    fetch(API_BASE+'/sources/'+entry,{signal:abort.signal}).then(r=>r.json())
+      .then(d=>setParts(Object.keys(d.parts))).catch(()=>{if(!abort.signal.aborted)setParts([])})
+    return ()=>abort.abort()
+  },[entry])
+  const suffix=(key:string)=>key.split('.').map(s=>'('+s+')').join('')
+  const selected=entries.find(e=>e.id===entry)
+  return <details className="law-picker">
+    <summary>Browse sections and articles</summary>
+    <label>Law<select className="input-select" value={book} onChange={e=>{
+      setBook(e.target.value);setEntries([]);setNotice('');setEntry('');setPart('');setParts([])
+    }}><option value="IPC">Indian Penal Code</option><option value="COI">Constitution of India</option></select></label>
+    <small>{notice}</small>
+    <label>Provision<select className="input-select" value={entry} onChange={e=>{
+      const d=entries.find(x=>x.id===e.target.value)
+      setEntry(e.target.value);setParts([]);setPart('')
+      if(d)choose(prefix+d.number)
+    }}><option value="">Choose from {entries.length} entries</option>
+    {entries.map(e=><option key={e.id} value={e.id}>{e.title}{e.omitted?' (omitted or repealed)':''}</option>)}</select></label>
+    {selected && parts.length>0 && <label>Part<select className="input-select" value={part} onChange={e=>{
+      setPart(e.target.value);choose(prefix+selected.number+(e.target.value?suffix(e.target.value):''))
+    }}><option value="">Full text</option>{parts.map(key=><option key={key} value={key}>{suffix(key)}</option>)}</select></label>}
+    <small>Choose a provision, then start analysis. You can also type IPC 376(2)(a), IPC 302 to 305 or Article 19(1)(a).</small>
+  </details>
+}
+
 function App() {
   const [reading,setReading]=useState<{title:string,body:string,url:string}|null>(null)
   const [source,setSource]=useState('sample')
@@ -586,6 +631,7 @@ function App() {
 
           <div className="panel-section">
             <h2>Input</h2>
+            {inputType==='question' && <LawPicker choose={q=>{setQuestionInput(q);setProvider(false)}}/>}
             {inputType==='question' && <label><input type="checkbox" checked={provider} onChange={e=>setProvider(e.target.checked)}/> Use configured model provider (sends question and evidence externally)</label>}
             {inputType === 'question' ? (
               <textarea

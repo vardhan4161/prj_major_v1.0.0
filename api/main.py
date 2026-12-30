@@ -39,6 +39,7 @@ from indian_legal_rag.config import get_settings
 
 
 from indian_legal_rag.review import Facts, extract, inspect_contract, clauses, review, evidence
+from indian_legal_rag.citations import lookup, warning, BOOKS, NOTICES
 from indian_legal_rag.library import DOCS, CASE, library
 
 app = FastAPI(
@@ -628,7 +629,38 @@ def save_review(a):
     SimpleDocTemplate(a.pdf_path).build(story)
 
 
+@app.get("/api/laws/{code}")
+def catalog(code:str):
+    book=BOOKS.get(code.upper())
+    if not book:raise HTTPException(404,"Unknown law")
+    return dict(notice=NOTICES[code.upper()],entries=[
+        {k:d[k] for k in ("id","number","title","omitted")} for d in book.values()
+    ])
+
+
+@app.get("/api/lookup")
+def exact_lookup(q:str):
+    if not q.strip() or len(q)>500:raise HTTPException(422,"Enter a short statutory reference.")
+    result=lookup(q)
+    if result is None:raise HTTPException(422,"Use IPC 420 or Article 19(1)(a).")
+    hits,errors=result
+    if len(hits)>100:raise HTTPException(422,"Use the catalog for more than 100 entries.")
+    return dict(results=[dict(source_id=h.source['id'],provision=h.label,passages=h.passages,
+        url=h.source['url'],notice=warning(h.source),parts=list(h.source['parts'])) for h in hits],errors=errors)
+
+
 def local_question(a):
+    if lookup(a.input_data) is not None:
+        result=exact_lookup(a.input_data)
+        lines=[]
+        for hit in result['results']:
+            snippet="\n\n".join(hit['passages'])
+            lines.extend([hit['provision']+' ['+hit['source_id']+']',hit['notice'],snippet,hit['url'],''])
+            a.retrieved_evidence.append(dict(source_id=hit['source_id'],type='Provision',url=hit['url'],provision=hit['provision'],snippet=snippet,parts=hit['parts']))
+        a.final_answer="\n".join(lines+result['errors'])
+        a.tool_trace=[dict(tool="Exact provision lookup",status="completed",arguments=dict(query=a.input_data))]
+        return
+
     queries = [a.input_data]
     if a.rag_mode == "agentic" and "fundamental rights" in a.input_data.lower():
         queries += [f"Article {n}" for n in (14, 19, 21, 32)]
@@ -640,7 +672,7 @@ def local_question(a):
                     dict(
                         source_id=d["id"],
                         type="Provision",
-                        snippet=body,
+                        snippet=warning(d)+"\n"+body,
                         url=d["url"],
                         provision=d["title"],
                     )
@@ -762,7 +794,7 @@ def run_local(a):
             local_question(a)
             event(
                 "RETRIEVAL",
-                f"{len(a.retrieved_evidence)} sources via {library().method}",
+                f"{len(a.retrieved_evidence)} sources via {a.tool_trace[0]['tool']}",
                 EventType.RETRIEVAL_RESULT,
             )
         save_review(a)
@@ -805,6 +837,10 @@ async def start_analysis(request: AnalyzeRequest, background_tasks: BackgroundTa
             list(clauses(contract_text(request.input_data)))
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
+    if request.input_type=="question" and lookup(request.input_data) is not None:
+        result=exact_lookup(request.input_data)
+        if result["errors"] or any(x["source_id"].startswith(("ipc-","coi-")) for x in result["results"]):
+            request.use_provider=False
     # Create analysis
     analysis_id = uuid.uuid4().hex
     analysis = AnalysisState(
