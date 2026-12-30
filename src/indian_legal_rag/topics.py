@@ -116,7 +116,7 @@ RULES = [
     (
         "BNS",
         "318",
-        r"cheating|cheated",
+        r"cheating|cheated|dishonest(?:ly)? induc(?:ement|es?|ing).{0,50}property",
         "Section 318 covers deception and the resulting inducement or harm. A dispute alone does not establish cheating.",
     ),
     (
@@ -139,7 +139,9 @@ def identify(query):
     code = scope(text)
     if (
         code in (None, "MVA")
-        and re.search(r"\b(drive|driving|driver'?s? licen[cs]e|learner'?s? licen[cs]e)\b", text)
+        and re.search(
+            r"\b(drive|driving|motorists?|driver'?s? licen[cs]e|learner'?s? licen[cs]e)\b", text
+        )
         and re.search(
             r"\b(car|cars|automobile|four wheeler|vehicle|bike|motorcycle|scooter|taxi|truck|bus|cab|licen[cs]e|age|old|mva|motor vehicles act)\b",
             text,
@@ -150,6 +152,17 @@ def identify(query):
         )
     ):
         return driving(text)
+    if (
+        code in (None, "MVA")
+        and re.search(r"\b(mva|car|vehicle|motor|bike|motorcycle|scooter)\b", text)
+        and re.search(r"\b(insure|insurance|insured)\b", text)
+        and re.search(r"\b(third[ -]party|mandatory|required|compulsory|requirement|need)\b", text)
+    ):
+        return Topic(
+            "MVA",
+            ("146", "147"),
+            "Section 146 generally requires third-party insurance for use of a motor vehicle in a public place, subject to exceptions. Section 147 sets policy requirements.",
+        )
     for law, nums, pattern, answer in RULES:
         if code and code != law:
             continue

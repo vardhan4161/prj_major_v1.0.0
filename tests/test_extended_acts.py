@@ -94,3 +94,21 @@ def test_verify_and_provider(monkeypatch):
     a.retrieved_evidence[0]["snippet"] = "forged evidence"
     main.verify_local(a)
     assert not a.retrieved_evidence and "did not match" in a.final_answer
+
+
+@pytest.mark.parametrize(
+    "query,lead",
+    [
+        ("MVA minimum age for motorists", "mva-4"),
+        ("BNS dishonest inducement of delivery of property", "bns-318"),
+        ("MVA requirement to insure against third party risk", "mva-146"),
+    ],
+)
+def test_paraphrase_ranking(query, lead):
+    from indian_legal_rag.library import library
+
+    assert library().search(query, 3)[0][0]["id"] == lead
+    answer = main.AnalysisState("demo", "question", query, "agentic")
+    main.local_question(answer)
+    main.verify_local(answer)
+    assert answer.retrieved_evidence[0]["source_id"] == lead
