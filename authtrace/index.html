@@ -1,0 +1,87 @@
+<!doctype html>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AuthTrace • Evidence workspace</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f5;color:#163633;font:16px/1.55 system-ui}
+header{background:#103831;color:white;padding:18px 6%;display:flex;align-items:center;gap:16px}
+strong{font-size:22px;letter-spacing:-1px}header span{margin-left:auto}
+main{max-width:980px;margin:6vh auto;padding:0 20px}
+section,details{background:white;border:1px solid #dae4e1;border-radius:16px;padding:24px;margin:18px 0}
+#login{max-width:420px;margin:10vh auto}#login form{display:grid}
+h1{font-size:clamp(26px,4vw,40px);letter-spacing:-1.4px;line-height:1.15;margin:10px 0}
+small,label{color:#437169;font-weight:600}form,.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+input,select,button{font:inherit;border:1px solid #c5d6d2;border-radius:9px;padding:10px 14px;max-width:100%;min-width:0}
+input,.row span{flex:1}button{background:#106b58;color:white;border-color:transparent;cursor:pointer}
+button:hover{background:#184d45}button:disabled{opacity:.5}
+.row,article{border-top:1px solid #e1e9e7;padding:14px 0;overflow-wrap:anywhere}
+summary{cursor:pointer;font-weight:bold}#error{color:#ae3f22}pre{overflow:auto;font-size:14px}
+</style>
+<header><strong>◈ AuthTrace</strong><span id="who"></span><button hidden id="exit">Sign out</button></header>
+<main>
+<p id="error" role="alert"></p>
+<section id="login"><small>RESEARCH SANDBOX</small><h1>Sign in</h1>
+<form><label for="role">Account</label><select name="role" id="role"><option>Student<option>Board<option>Finance<option>Admin</select>
+<label for="password">Password</label><input id="password" name="password" type="password" required>
+<button>Open workspace</button></form></section>
+<div hidden id="workspace">
+<small>SYNTHETIC ORGANIZATION</small><h1>Ask your documents</h1>
+<p>Answers quote accessible sources. Check the evidence below each claim.</p>
+<section><form id="ask"><input name="question" aria-label="Question" placeholder="What is the Alpha project budget?" required minlength="2" maxlength="800"><button>Ask →</button></form>
+<div id="answer" aria-live="polite"></div></section>
+<details open><summary>Documents & access</summary><div id="docs"></div>
+<form hidden id="upload"><input type="file" name="file" accept=".pdf,.docx" required><select name="policy"><option>Board<option>Finance<option>Public</select><button>Upload</button></form></details>
+<div hidden id="admin"><details><summary>Audit history</summary><div id="audit"></div></details>
+<details><summary>Research benchmark</summary><p>Run nine synthetic cases across five systems. Counts are pooled across cases.</p><button id="run">Run comparison</button><pre id="results"></pre></details></div>
+</div></main>
+<style>[hidden]{display:none!important}</style>
+<script>
+const $=s=>document.querySelector(s)
+function add(parent,tag,text,cls=''){
+ const node=document.createElement(tag);node.textContent=text;node.className=cls;parent.append(node);return node
+}
+async function api(path,data){
+ $('#error').textContent=''
+ const res=await fetch('/'+path,data?{method:'POST',headers:{'X-AuthTrace':'1'},body:data}:{})
+ if(res.status===401){$('#workspace').hidden=$('#exit').hidden=true;$('#who').textContent='';$('#login').hidden=false}
+ if(!res.ok){if(path!=='state'||res.status!==401)$('#error').textContent=(await res.json()).detail||'Request failed';throw Error(path)}
+ return res.json()
+}
+async function refresh(){
+ const s=await api('state'),admin=s.role==='Admin'
+ $('#login').hidden=true;$('#workspace').hidden=$('#exit').hidden=false;$('#who').textContent=s.role
+ $('#admin').hidden=$('#upload').hidden=!admin
+ $('#docs').replaceChildren();$('#audit').replaceChildren()
+ for(const d of s.docs){
+  const row=add($('#docs'),'div','','row');add(row,'span',d.name)
+  if(!admin){add(row,'small',d.policy);continue}
+  const sel=add(row,'select','');sel.setAttribute('aria-label',d.name+' access')
+  for(const p of ['Public','Finance','Board'])add(sel,'option',p).selected=p===d.policy
+  add(row,'button','Save').onclick=async()=>{await api('policy',new URLSearchParams({doc:d.id,policy:sel.value}));$('#answer').replaceChildren();await refresh()}
+ }
+ for(const a of s.audit)add($('#audit'),'div',a.at+' UTC · '+a.role+' · '+a.action+' '+a.detail,'row')
+}
+for(const [selector,path] of [['#login form','login'],['#upload','upload'],['#ask','ask']]){
+ $(selector).onsubmit=async e=>{
+  e.preventDefault();const form=e.target,b=form.querySelector('button'),out=$('#answer')
+  b.disabled=true;out.replaceChildren()
+  try{
+   const r=await api(path,new FormData(form))
+   if(path==='ask'){
+    add(out,'p',r.action==='Blocked'?'No verified answer available.':r.action==='Partial'?'Only verified claims are shown.':'Verified excerpts')
+    for(const c of r.claims){const a=add(out,'article',c.body);add(a,'div','');add(a,'small',c.name+' · p. '+c.page+' · chunk '+c.id+' · '+c.policy+' · Allowed')}
+   }else form.reset()
+   await refresh()
+  }finally{b.disabled=false}
+ }
+}
+$('#exit').onclick=async()=>{await api('logout',new FormData());location.reload()}
+$('#run').onclick=async()=>{
+ const rows=await api('benchmark')
+ $('#results').textContent='System     Leaks  Exposure  Retained  Blocked  Precision  Traced  Mean ms\n'
+ for(const name of new Set(rows.map(r=>r.system))){
+ const total=k=>rows.filter(r=>r.system===name).reduce((a,r)=>a+r[k],0)
+ $('#results').textContent+=name.padEnd(11)+[['leaks','targets'],['exposed','context'],['retained','safe'],['blocked','safe'],['retained','released'],['traced','released']].map(([a,b])=>(total(a)+'/'+total(b)).padEnd(9)).join('')+(total('ms')/9).toFixed(2)+'\n'
+ }
+}
+refresh()
+</script>
