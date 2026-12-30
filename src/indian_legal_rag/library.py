@@ -18,6 +18,26 @@ CASE = DOCS["SCR-2016-11-700"]
 VERSIONS = json.loads((ROOT / "versions.json").read_text())
 
 
+def theft_references(query):
+    """Route ordinary theft language to the definition and penalty for research."""
+    text = " ".join(query.lower().split())
+    # Leave distinct offences and specialized theft questions to general search.
+    if re.search(
+        r"\b(identity|credentials|passwords?|data|copyright|electricity|robbery|robbed|extortion|dacoity|"
+        r"receiving|buying|bought|possession of stolen|dwelling|servant|clerk|"
+        r"employee|preparation|violence|force|threatened|burglary|house|kidnapping|child|photographs?|death|hurt)\b", text
+    ):
+        return ()
+    if not (
+        re.search(r"\b(theft|steal|stealing|stole|stolen|pickpocketed)\b", text)
+        or re.search(r"\b(took|taken|taking|removed)\b.{0,90}\bwithout (?:\w+ ){0,2}(permission|consent)\b", text)
+    ):
+        return ()
+    if re.search(r"\b(punishment|penalty|sentence|imprisonment|jail)\b", text):
+        return ("379", "378")
+    return ("378", "379")
+
+
 def tokens(t):
     return [w for w in re.findall(r"\w+", t.lower()) if w not in ENGLISH_STOP_WORDS]
 
@@ -58,6 +78,11 @@ class Library:
         instrument = scope(q)
         if not instrument and re.search(r"\b(contracts?|consent under|contractual)\b",q,re.I):
             instrument="ICA"
+        if not cases and instrument in (None, "IPC"):
+            sections = theft_references(q)
+            if sections:
+                docs = [DOCS[f"ipc-{n}"] for n in sections[:k]]
+                return [(doc, doc["body"], 1 / (61 + rank)) for rank, doc in enumerate(docs)]
         # Avoid returning damages passages for unrelated fields based on a lone common term.
         terms = set(tokens(q))
         if not terms:

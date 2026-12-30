@@ -253,10 +253,16 @@ def review(text, facts, agentic=True, temporal=True):
         # A topic match identifies a review question, never a legal conclusion.
         checks = [
             (
-                r"non[- ]?compete|restrain.{0,20}trade|shall not compete",
+                r"\b(?:non[- ]?compet(?:e|ition)|restrain.{0,20}trade)\b|"
+                r"\b(?:shall not|must not|may not|cannot|agrees? not to|"
+                r"prohibited from|barred from|restricted from|undertakes? not to)\s+"
+                r"(?:(?:directly|indirectly|or)[, ]+)*"
+                r"(?:compet(?:e|ing)\b|(?:work(?:ing)?|join(?:ing)?|accept(?:ing)? employment|"
+                r"(?:be |being )?employed|provid(?:e|ing) services)\b"
+                r"[^.;]{0,65}\b(?:competitors?|rivals?|competing|competitive business)\b)",
                 "27",
                 "Trade restrictions",
-                "Check the activity, duration and any sale of goodwill.",
+                "Indian Contract Act Section 27 may apply. Check whether the restriction extends beyond employment, what activity it covers and any sale of goodwill.",
             ),
             (
                 r"liquidated damages|penalt(?:y|ies)",
@@ -291,7 +297,7 @@ def review(text, facts, agentic=True, temporal=True):
         ]
         matched = []
         for pattern, section, topic, note in checks:
-            if re.search(pattern, body, re.I):
+            if re.search(pattern, " ".join(body.split()), re.I):
                 matched.append("Section " + section)
                 issues.append(
                     dict(
@@ -302,7 +308,7 @@ def review(text, facts, agentic=True, temporal=True):
                     )
                 )
         refs = []
-        queries = [body, *matched]
+        queries = [*matched, body]
         if agentic:
             if any(i["topic"] == "Payment" for i in issues):
                 queries.append("Section 55")
