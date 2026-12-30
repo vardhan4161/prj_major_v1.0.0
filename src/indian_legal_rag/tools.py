@@ -22,6 +22,7 @@ from indian_legal_rag.logging_config import get_logger
 
 # Add scripts to path for index loading
 sys.path.insert(0, str(Path(__file__).parent.parent.parent / "scripts"))
+from .library import DOCS, CASE, local_results
 from build_index import BM25Index, FAISSIndex, reciprocal_rank_fusion
 
 logger = get_logger(__name__)
@@ -912,12 +913,7 @@ class LegalTools:
         faiss_results = faiss.search(search_query, top_k=top_k * fetch_multiplier)
 
         # Combine based on backend
-        # For Indian Contract Act queries, FAISS (semantic) works better than BM25 (lexical)
-        # because key sections (10-16) are missing from corpus, making lexical matching poor
         effective_backend = backend
-        if backend == RetrievalBackend.RRF and detected_statute == "Indian Contract Act":
-            effective_backend = RetrievalBackend.FAISS
-
         if effective_backend == RetrievalBackend.BM25:
             combined_results = bm25_results
         elif effective_backend == RetrievalBackend.FAISS:
@@ -1097,6 +1093,13 @@ class LegalTools:
         Returns:
             ToolResult with case content assembled from chunks
         """
+        if not (self.index_dir / "bm25_dev_queries.pkl").exists():
+            doc = DOCS.get(str(case_id))
+            if not doc or (doc is CASE) != True:
+                return ToolResult(success=False, error="Unknown bundled source")
+            return ToolResult(success=True, data={"case_id":doc["id"],"doc_id":doc["id"],
+                "full_text":doc["body"],"title":doc["title"],"provision_name":doc["title"],
+                "source_url":doc["url"]})
         self._load_case_data()
 
         # Find case in normalized data
@@ -1170,6 +1173,10 @@ class LegalTools:
         Returns:
             ToolResult with list of matching statute provisions
         """
+        if not (self.index_dir / "bm25_statute_candidates.pkl").exists():
+            data = local_results(query, top_k or self.default_top_k, backend or self.default_backend,
+                                 cases=False, include_text=include_text)
+            return ToolResult(success=True, data=data, metadata={"corpus":"bundled"})
         results = self._search_statutes(query, top_k, backend)
 
         # Handle backend being either enum or string
@@ -1255,6 +1262,13 @@ class LegalTools:
         Returns:
             ToolResult with full statute provision content
         """
+        if not (self.index_dir / "bm25_statute_candidates.pkl").exists():
+            doc = DOCS.get(str(statute_id))
+            if not doc or (doc is CASE) != False:
+                return ToolResult(success=False, error="Unknown bundled source")
+            return ToolResult(success=True, data={"statute_id":doc["id"],"doc_id":doc["id"],
+                "full_text":doc["body"],"title":doc["title"],"provision_name":doc["title"],
+                "source_url":doc["url"]})
         self._load_statute_data()
 
         if statute_id not in self._statute_id_to_row:
@@ -1318,6 +1332,10 @@ class LegalTools:
         Returns:
             ToolResult with list of matching cases
         """
+        if not (self.index_dir / "bm25_dev_queries.pkl").exists():
+            data = local_results(query, top_k or self.default_top_k, backend or self.default_backend,
+                                 cases=True, include_text=True)
+            return ToolResult(success=True, data=data, metadata={"corpus":"bundled"})
         results = self._search_cases(query, top_k, backend)
 
         if not results:
@@ -1398,6 +1416,14 @@ class LegalTools:
         Returns:
             ToolResult with list of statute provisions/sections
         """
+        if not (self.index_dir / "bm25_statute_candidates.pkl").exists():
+            if statute_id:
+                result = self.get_statute_content(statute_id)
+                if result.success:
+                    result.data["articles"] = [{"chunk_index": 0, "text": result.data["full_text"]}]
+                return result
+            found = self.search_statutes(search_query or "", top_k)
+            return ToolResult(success=True, data={"provisions": found.data["results"], "count": found.data["count"]})
         self._load_statute_data()
 
         if statute_id:

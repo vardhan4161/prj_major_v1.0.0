@@ -6,46 +6,56 @@ Indian Legal Research & Agentic Document Analysis
 # Load .env file into os.environ BEFORE any other imports
 try:
     from dotenv import load_dotenv
+
     load_dotenv()
 except ImportError:
     pass  # python-dotenv not installed, skip
 
 import asyncio
+import re
 import json
 import uuid
 import time
 from datetime import datetime
 from pathlib import Path
 from typing import Optional, List, Dict, Any
-from dataclasses import dataclass, field, asdict
+from dataclasses import dataclass, field
 from enum import Enum
 
-from fastapi import FastAPI, HTTPException, UploadFile, File, Form, BackgroundTasks
+from fastapi import FastAPI, HTTPException, UploadFile, File, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from sse_starlette.sse import EventSourceResponse
 
 # Add src to path for existing components
 import sys
+
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
-from indian_legal_rag.agent import create_orchestrator, LegalAgentOrchestrator, OrchestratorConfig
-from indian_legal_rag.tools import create_legal_tools, LegalTools
-from indian_legal_rag.generation import create_answer_generator
+from indian_legal_rag.agent import create_orchestrator
+from indian_legal_rag.tools import create_legal_tools
 from indian_legal_rag.config import get_settings
 
+
+from indian_legal_rag.review import Facts, extract, inspect_contract, clauses, review, evidence
+from indian_legal_rag.library import DOCS, CASE, library
 
 app = FastAPI(
     title="LexIndia AI",
     description="Indian Legal Research & Agentic Document Analysis",
-    version="1.0.0"
+    version="1.0.0",
 )
 
 # CORS for frontend
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:5174", "http://127.0.0.1:5174"],
+    allow_origins=[
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "http://localhost:5174",
+        "http://127.0.0.1:5174",
+    ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -61,6 +71,7 @@ DEMO_CONTRACT_PATH = Path("data/demo/sample_service_agreement.txt")
 # ============================================================
 # Event Schema
 # ============================================================
+
 
 class EventType(str, Enum):
     STAGE_START = "stage_start"
@@ -99,12 +110,16 @@ class WorkflowEvent(BaseModel):
 # In-Memory Analysis Storage (for demo)
 # ============================================================
 
+
 @dataclass
 class AnalysisState:
     analysis_id: str
     input_type: str  # "question" or "contract"
     input_data: str
     rag_mode: str  # "standard" or "agentic"
+    facts: Facts = field(default_factory=Facts)
+    use_provider: bool = False
+    findings: list = field(default_factory=list)
     status: str = "pending"
     created_at: float = field(default_factory=time.time)
     events: List[WorkflowEvent] = field(default_factory=list)
@@ -126,7 +141,10 @@ analyses: Dict[str, AnalysisState] = {}
 # Request/Response Models
 # ============================================================
 
+
 class AnalyzeRequest(BaseModel):
+    facts: Facts = Facts()
+    use_provider: bool = False
     input_type: str  # "question" or "contract"
     input_data: str  # question text or filename
     rag_mode: str = "agentic"  # "standard" or "agentic"
@@ -142,25 +160,37 @@ class AnalyzeResponse(BaseModel):
 # Event Helpers
 # ============================================================
 
+
 def _serialize_metadata(metadata: Dict) -> Dict:
     """Recursively convert enums and non-JSON-serializable objects to strings."""
     if not metadata:
         return {}
     result = {}
     for k, v in metadata.items():
-        if hasattr(v, 'value'):  # Enum
+        if hasattr(v, "value"):  # Enum
             result[k] = v.value
         elif isinstance(v, dict):
             result[k] = _serialize_metadata(v)
         elif isinstance(v, list):
-            result[k] = [_serialize_metadata(i) if isinstance(i, dict) else (i.value if hasattr(i, 'value') else i) for i in v]
+            result[k] = [
+                _serialize_metadata(i)
+                if isinstance(i, dict)
+                else (i.value if hasattr(i, "value") else i)
+                for i in v
+            ]
         else:
             result[k] = v
     return result
 
 
-def add_event(analysis_id: str, stage: str, event_type: EventType,
-              status: EventStatus, message: str, metadata: Dict = None):
+def add_event(
+    analysis_id: str,
+    stage: str,
+    event_type: EventType,
+    status: EventStatus,
+    message: str,
+    metadata: Dict = None,
+):
     """Add event to analysis and return it."""
     if analysis_id not in analyses:
         return None
@@ -173,7 +203,7 @@ def add_event(analysis_id: str, stage: str, event_type: EventType,
         status=status.value,
         timestamp=datetime.now().isoformat(),
         message=message,
-        metadata=_serialize_metadata(metadata or {})
+        metadata=_serialize_metadata(metadata or {}),
     )
     analyses[analysis_id].events.append(event)
     return event
@@ -183,313 +213,6 @@ def add_event(analysis_id: str, stage: str, event_type: EventType,
 # Report Generation
 # ============================================================
 
-def generate_pdf_report(analysis: AnalysisState) -> str:
-    """Generate PDF report using reportlab."""
-    from reportlab.lib.pagesizes import A4
-    from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
-    from reportlab.lib.units import inch
-    from reportlab.lib.colors import HexColor
-    from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, PageBreak
-    from reportlab.lib.enums import TA_LEFT, TA_CENTER, TA_JUSTIFY
-
-    filename = f"{analysis.analysis_id}_{analysis.input_type}_report.pdf"
-    filepath = REPORTS_DIR / filename
-    print(f"DEBUG: Generating PDF report: {filepath}")
-
-    try:
-        doc = SimpleDocTemplate(
-            str(filepath),
-            pagesize=A4,
-            rightMargin=72, leftMargin=72,
-            topMargin=72, bottomMargin=72
-        )
-    except Exception as e:
-        print(f"DEBUG: Error creating SimpleDocTemplate: {e}")
-        import traceback
-        traceback.print_exc()
-        raise
-
-    styles = getSampleStyleSheet()
-
-    # Custom styles
-    title_style = ParagraphStyle(
-        'CustomTitle', parent=styles['Title'],
-        fontSize=24, textColor=HexColor('#1e3a5f'),
-        spaceAfter=12, alignment=TA_CENTER
-    )
-
-    heading_style = ParagraphStyle(
-        'CustomHeading', parent=styles['Heading1'],
-        fontSize=16, textColor=HexColor('#1e3a5f'),
-        spaceBefore=18, spaceAfter=8
-    )
-
-    subheading_style = ParagraphStyle(
-        'CustomSubHeading', parent=styles['Heading2'],
-        fontSize=13, textColor=HexColor('#2c5f8a'),
-        spaceBefore=12, spaceAfter=6
-    )
-
-    body_style = ParagraphStyle(
-        'CustomBody', parent=styles['Normal'],
-        fontSize=10, leading=14,
-        alignment=TA_JUSTIFY, spaceAfter=6
-    )
-
-    code_style = ParagraphStyle(
-        'CustomCode', parent=styles['Code'],
-        fontSize=9, leading=12,
-        fontName='Courier', backColor=HexColor('#f5f5f5'),
-        borderPadding=6, spaceAfter=6
-    )
-
-    disclaimer_style = ParagraphStyle(
-        'Disclaimer', parent=styles['Normal'],
-        fontSize=9, textColor=HexColor('#666666'),
-        alignment=TA_CENTER, spaceBefore=24,
-        borderWidth=1, borderColor=HexColor('#cccccc'),
-        borderPadding=8, backColor=HexColor('#fafafa')
-    )
-
-    story = []
-
-    # Cover Page
-    story.append(Spacer(1, 2*inch))
-    story.append(Paragraph("LexIndia AI", title_style))
-    story.append(Paragraph("Indian Legal Research & Agentic Document Analysis",
-                           ParagraphStyle('Subtitle', parent=styles['Normal'], fontSize=14, textColor=HexColor('#666'), alignment=TA_CENTER)))
-    story.append(Spacer(1, 0.5*inch))
-    story.append(Paragraph(f"Analysis ID: {analysis.analysis_id}",
-                           ParagraphStyle('Meta', parent=styles['Normal'], fontSize=11, alignment=TA_CENTER)))
-    story.append(Paragraph(f"Mode: {analysis.rag_mode.upper()} RAG",
-                           ParagraphStyle('Meta2', parent=styles['Normal'], fontSize=11, alignment=TA_CENTER)))
-    story.append(Paragraph(f"Generated: {datetime.fromtimestamp(analysis.created_at).strftime('%Y-%m-%d %H:%M:%S')}",
-                           ParagraphStyle('Meta3', parent=styles['Normal'], fontSize=11, alignment=TA_CENTER)))
-    story.append(Spacer(1, 0.5*inch))
-    story.append(Paragraph(f"Input: {analysis.input_data[:200]}...",
-                           ParagraphStyle('Input', parent=styles['Normal'], fontSize=10, alignment=TA_CENTER, textColor=HexColor('#666'))))
-
-    story.append(PageBreak())
-
-    # Executive Summary
-    story.append(Paragraph("1. Executive Summary", heading_style))
-    if analysis.final_answer:
-        summary_text = analysis.final_answer[:500] + "..." if len(analysis.final_answer) > 500 else analysis.final_answer
-    else:
-        summary_text = "Analysis in progress or failed."
-    story.append(Paragraph(summary_text, body_style))
-
-    # Question / Document Info
-    story.append(Paragraph("2. Input Details", heading_style))
-    if analysis.input_type == "question":
-        story.append(Paragraph(f"<b>Legal Question:</b> {analysis.input_data}", body_style))
-    else:
-        story.append(Paragraph(f"<b>Contract Document:</b> {analysis.input_data}", body_style))
-    story.append(Paragraph(f"<b>RAG Mode:</b> {analysis.rag_mode.upper()}", body_style))
-    story.append(Paragraph(f"<b>Timestamp:</b> {datetime.fromtimestamp(analysis.created_at).strftime('%Y-%m-%d %H:%M:%S')}", body_style))
-
-    # Legal Explanation / Clause Analysis
-    if analysis.input_type == "question":
-        story.append(Paragraph("3. Legal Explanation", heading_style))
-        story.append(Paragraph(analysis.final_answer or "No answer generated.", body_style))
-    else:
-        story.append(Paragraph("3. Contract Clause Analysis", heading_style))
-        story.append(Paragraph(analysis.final_answer or "No analysis generated.", body_style))
-
-    # Retrieved Evidence
-    if analysis.retrieved_evidence:
-        story.append(Paragraph("4. Retrieved Evidence", heading_style))
-        for i, ev in enumerate(analysis.retrieved_evidence[:10], 1):
-            ev_text = f"<b>{i}. {ev.get('source_id', 'Unknown')}</b> — {ev.get('type', 'unknown')}"
-            story.append(Paragraph(ev_text, body_style))
-            if ev.get('snippet'):
-                story.append(Paragraph(f"<i>Excerpt:</i> {ev['snippet'][:300]}", code_style))
-
-    # Tool Trace
-    if analysis.tool_trace:
-        story.append(Paragraph("5. Tool Execution Trace", heading_style))
-        trace_data = [["Tool", "Status", "Duration (ms)", "Iteration"]]
-        for tc in analysis.tool_trace[:15]:
-            trace_data.append([
-                tc.get('tool_name', 'unknown'),
-                tc.get('status', 'unknown'),
-                f"{tc.get('execution_time_ms', 0):.1f}",
-                str(tc.get('iteration', 0))
-            ])
-
-        trace_table = Table(trace_data, colWidths=[2*inch, 1*inch, 1*inch, 0.8*inch])
-        trace_table.setStyle(TableStyle([
-            ('BACKGROUND', (0, 0), (-1, 0), HexColor('#1e3a5f')),
-            ('TEXTCOLOR', (0, 0), (-1, 0), HexColor('#ffffff')),
-            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
-            ('FONTSIZE', (0, 0), (-1, -1), 8),
-            ('GRID', (0, 0), (-1, -1), 0.5, HexColor('#cccccc')),
-            ('ROWBACKGROUNDS', (0, 1), (-1, -1), [HexColor('#ffffff'), HexColor('#f5f5f5')]),
-            ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
-        ]))
-        story.append(trace_table)
-
-    # Verification Result
-    if analysis.verification_result:
-        story.append(Paragraph("6. Evidence Verification", heading_style))
-        vr = analysis.verification_result
-        story.append(Paragraph(f"<b>Overall Strength:</b> {vr.get('overall_strength', 'unknown')}", body_style))
-        story.append(Paragraph(f"<b>Verification Rate:</b> {vr.get('verification_rate', 0):.1%}", body_style))
-        story.append(Paragraph(f"<b>Verified Citations:</b> {vr.get('verified_count', 0)} / {vr.get('total_count', 0)}", body_style))
-        story.append(Paragraph(f"<b>Summary:</b> {vr.get('summary', 'N/A')}", body_style))
-
-    # Token Usage & Performance
-    story.append(Paragraph("7. Performance Metrics", heading_style))
-    perf_data = [
-        ["Metric", "Value"],
-        ["Total Latency", f"{analysis.latency_ms:.0f} ms"],
-        ["Prompt Tokens", str(analysis.token_usage.get('prompt_tokens', 0))],
-        ["Completion Tokens", str(analysis.token_usage.get('completion_tokens', 0))],
-        ["Reasoning Tokens", str(analysis.token_usage.get('reasoning_tokens', 0))],
-        ["Total Tokens", str(analysis.token_usage.get('total', 0))],
-    ]
-    perf_table = Table(perf_data, colWidths=[2.5*inch, 2.5*inch])
-    perf_table.setStyle(TableStyle([
-        ('BACKGROUND', (0, 0), (-1, 0), HexColor('#1e3a5f')),
-        ('TEXTCOLOR', (0, 0), (-1, 0), HexColor('#ffffff')),
-        ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
-        ('FONTSIZE', (0, 0), (-1, -1), 10),
-        ('GRID', (0, 0), (-1, -1), 0.5, HexColor('#cccccc')),
-        ('ROWBACKGROUNDS', (0, 1), (-1, -1), [HexColor('#ffffff'), HexColor('#f5f5f5')]),
-    ]))
-    story.append(perf_table)
-
-    # Limitations
-    story.append(Paragraph("8. Limitations", heading_style))
-    limitations = [
-        "This analysis is based on the available corpus which may not contain all relevant legal provisions.",
-        "Indian Contract Act Sections 10-16 (essential elements) are not present in the current corpus.",
-        "Information Technology Act 2000 provisions are not available in the corpus.",
-        "Evidence verification uses CrossEncoder semantic similarity (threshold 0.6) which may not capture all legal nuances.",
-        "The AI-generated analysis is for research and educational purposes only.",
-    ]
-    for lim in limitations:
-        story.append(Paragraph(f"• {lim}", body_style))
-
-    # Disclaimer
-    story.append(Spacer(1, 24))
-    story.append(Paragraph(
-        '<b>Disclaimer:</b> This AI-generated report is intended for legal research, educational and demonstration purposes only. '
-        'It is not a substitute for advice from a qualified legal professional.',
-        disclaimer_style
-    ))
-
-    print(f"DEBUG: Building PDF document...")
-    try:
-        doc.build(story)
-        print(f"DEBUG: PDF report generated successfully: {filepath}")
-    except Exception as e:
-        print(f"DEBUG: Error building PDF: {e}")
-        import traceback
-        traceback.print_exc()
-        raise
-    return str(filepath)
-
-
-def generate_txt_report(analysis: AnalysisState) -> str:
-    """Generate plain text report."""
-    filename = f"{analysis.analysis_id}_{analysis.input_type}_report.txt"
-    filepath = REPORTS_DIR / filename
-    print(f"DEBUG: Generating TXT report: {filepath}")
-
-    lines = []
-    lines.append("=" * 80)
-    lines.append("LexIndia AI - Legal Research Report")
-    lines.append("=" * 80)
-    lines.append(f"Analysis ID: {analysis.analysis_id}")
-    lines.append(f"Mode: {analysis.rag_mode.upper()} RAG")
-    lines.append(f"Generated: {datetime.fromtimestamp(analysis.created_at).strftime('%Y-%m-%d %H:%M:%S')}")
-    lines.append(f"Input Type: {analysis.input_type}")
-    lines.append(f"Input: {analysis.input_data[:500]}")
-    lines.append("")
-
-    lines.append("-" * 80)
-    lines.append("EXECUTIVE SUMMARY")
-    lines.append("-" * 80)
-    lines.append(analysis.final_answer or "No answer generated.")
-    lines.append("")
-
-    lines.append("-" * 80)
-    lines.append("RETRIEVED EVIDENCE")
-    lines.append("-" * 80)
-    for i, ev in enumerate(analysis.retrieved_evidence[:10], 1):
-        lines.append(f"{i}. {ev.get('source_id', 'Unknown')} ({ev.get('type', 'unknown')})")
-        if ev.get('snippet'):
-            lines.append(f"   Excerpt: {ev['snippet'][:300]}")
-    lines.append("")
-
-    lines.append("-" * 80)
-    lines.append("TOOL EXECUTION TRACE")
-    lines.append("-" * 80)
-    for tc in analysis.tool_trace[:15]:
-        lines.append(f"  Tool: {tc.get('tool_name', 'unknown')}")
-        lines.append(f"  Status: {tc.get('status', 'unknown')}")
-        lines.append(f"  Duration: {tc.get('execution_time_ms', 0):.1f} ms")
-        lines.append(f"  Iteration: {tc.get('iteration', 0)}")
-        lines.append("")
-
-    if analysis.verification_result:
-        lines.append("-" * 80)
-        lines.append("EVIDENCE VERIFICATION")
-        lines.append("-" * 80)
-        vr = analysis.verification_result
-        lines.append(f"Overall Strength: {vr.get('overall_strength', 'unknown')}")
-        lines.append(f"Verification Rate: {vr.get('verification_rate', 0):.1%}")
-        lines.append(f"Verified Citations: {vr.get('verified_count', 0)} / {vr.get('total_count', 0)}")
-        lines.append(f"Summary: {vr.get('summary', 'N/A')}")
-        lines.append("")
-
-    lines.append("-" * 80)
-    lines.append("PERFORMANCE METRICS")
-    lines.append("-" * 80)
-    lines.append(f"Total Latency: {analysis.latency_ms:.0f} ms")
-    lines.append(f"Prompt Tokens: {analysis.token_usage.get('prompt_tokens', 0)}")
-    lines.append(f"Completion Tokens: {analysis.token_usage.get('completion_tokens', 0)}")
-    lines.append(f"Reasoning Tokens: {analysis.token_usage.get('reasoning_tokens', 0)}")
-    lines.append(f"Total Tokens: {analysis.token_usage.get('total', 0)}")
-    lines.append("")
-
-    lines.append("-" * 80)
-    lines.append("LIMITATIONS")
-    lines.append("-" * 80)
-    limitations = [
-        "This analysis is based on the available corpus which may not contain all relevant legal provisions.",
-        "Indian Contract Act Sections 10-16 (essential elements) are not present in the current corpus.",
-        "Information Technology Act 2000 provisions are not available in the corpus.",
-        "Evidence verification uses CrossEncoder semantic similarity (threshold 0.6).",
-        "The AI-generated analysis is for research and educational purposes only.",
-    ]
-    for lim in limitations:
-        lines.append(f"• {lim}")
-    lines.append("")
-
-    lines.append("-" * 80)
-    lines.append("DISCLAIMER")
-    lines.append("-" * 80)
-    lines.append("This AI-generated report is intended for legal research, educational and demonstration purposes only.")
-    lines.append("It is not a substitute for advice from a qualified legal professional.")
-    lines.append("=" * 80)
-
-    print(f"DEBUG: Writing TXT report...")
-    try:
-        filepath.write_text("\n".join(lines), encoding="utf-8")
-        print(f"DEBUG: TXT report generated successfully: {filepath}")
-    except Exception as e:
-        print(f"DEBUG: Error writing TXT report: {e}")
-        import traceback
-        traceback.print_exc()
-        raise
-    return str(filepath)
-
-
-# ============================================================
-# RAG Execution Logic
-# ============================================================
 
 async def run_question_analysis(analysis: AnalysisState):
     """Run legal question analysis using existing RAG pipeline."""
@@ -498,15 +221,26 @@ async def run_question_analysis(analysis: AnalysisState):
 
     try:
         # Stage 1: Input Received
-        add_event(analysis.analysis_id, "INPUT_RECEIVED", EventType.STAGE_START,
-                  EventStatus.RUNNING, f"Legal question received: {analysis.input_data[:100]}")
+        add_event(
+            analysis.analysis_id,
+            "INPUT_RECEIVED",
+            EventType.STAGE_START,
+            EventStatus.RUNNING,
+            f"Legal question received: {analysis.input_data[:100]}",
+        )
         await asyncio.sleep(0.1)
-        add_event(analysis.analysis_id, "INPUT_RECEIVED", EventType.STAGE_COMPLETE,
-                  EventStatus.COMPLETED, "Input received and validated")
+        add_event(
+            analysis.analysis_id,
+            "INPUT_RECEIVED",
+            EventType.STAGE_COMPLETE,
+            EventStatus.COMPLETED,
+            "Input received and validated",
+        )
 
         # Initialize components (env vars loaded from .env)
         # Clear settings cache to pick up environment variables
         from indian_legal_rag.config import get_settings as get_settings_func
+
         get_settings_func.cache_clear()
 
         settings = get_settings()
@@ -517,7 +251,6 @@ async def run_question_analysis(analysis: AnalysisState):
         print(f"DEBUG: LLM free_tier_only={settings.llm.free_tier_only}")
         print(f"DEBUG: LLM explicit_provider={settings.llm.explicit_provider}")
         print(f"DEBUG: LLM explicit_model={settings.llm.explicit_model}")
-        print(f"DEBUG: LLM provider_config={settings.llm.provider_config}")
 
         legal_tools = create_legal_tools(
             index_dir=settings.paths.index_dir,
@@ -527,10 +260,12 @@ async def run_question_analysis(analysis: AnalysisState):
 
         # Create provider based on settings
         from indian_legal_rag.llm.provider import get_default_provider
+
         llm_provider = get_default_provider()
 
         # Create answer generator with settings-based provider
         from indian_legal_rag.generation import create_answer_generator
+
         answer_generator = create_answer_generator(
             llm_provider=llm_provider,
             legal_tools=legal_tools,
@@ -547,15 +282,30 @@ async def run_question_analysis(analysis: AnalysisState):
         )
 
         # Stage 2: Query Understanding
-        add_event(analysis.analysis_id, "QUERY_UNDERSTANDING", EventType.STAGE_START,
-                  EventStatus.RUNNING, "Normalizing query and identifying legal topics")
+        add_event(
+            analysis.analysis_id,
+            "QUERY_UNDERSTANDING",
+            EventType.STAGE_START,
+            EventStatus.RUNNING,
+            "Normalizing query and identifying legal topics",
+        )
         await asyncio.sleep(0.1)
-        add_event(analysis.analysis_id, "QUERY_UNDERSTANDING", EventType.STAGE_COMPLETE,
-                  EventStatus.COMPLETED, f"Query processed: {analysis.input_data[:100]}")
+        add_event(
+            analysis.analysis_id,
+            "QUERY_UNDERSTANDING",
+            EventType.STAGE_COMPLETE,
+            EventStatus.COMPLETED,
+            f"Query processed: {analysis.input_data[:100]}",
+        )
 
         # Stage 3: Retrieval
-        add_event(analysis.analysis_id, "RETRIEVAL", EventType.STAGE_START,
-                  EventStatus.RUNNING, "Executing BM25 + FAISS + RRF retrieval")
+        add_event(
+            analysis.analysis_id,
+            "RETRIEVAL",
+            EventType.STAGE_START,
+            EventStatus.RUNNING,
+            "Executing BM25 + FAISS + RRF retrieval",
+        )
 
         # Search statutes
         statute_results = legal_tools.search_statutes(
@@ -570,58 +320,87 @@ async def run_question_analysis(analysis: AnalysisState):
             top_k=10,
         )
 
-        add_event(analysis.analysis_id, "RETRIEVAL", EventType.RETRIEVAL_RESULT,
-                  EventStatus.COMPLETED,
-                  f"Retrieved {statute_results.data.get('count', 0) if statute_results.success else 0} statutes, "
-                  f"{case_results.data.get('count', 0) if case_results.success else 0} cases",
-                  {"statutes": statute_results.data.get('count', 0) if statute_results.success else 0,
-                   "cases": case_results.data.get('count', 0) if case_results.success else 0})
+        add_event(
+            analysis.analysis_id,
+            "RETRIEVAL",
+            EventType.RETRIEVAL_RESULT,
+            EventStatus.COMPLETED,
+            f"Retrieved {statute_results.data.get('count', 0) if statute_results.success else 0} statutes, "
+            f"{case_results.data.get('count', 0) if case_results.success else 0} cases",
+            {
+                "statutes": statute_results.data.get("count", 0) if statute_results.success else 0,
+                "cases": case_results.data.get("count", 0) if case_results.success else 0,
+            },
+        )
 
         # Collect evidence for trace
         tool_results = []
         if statute_results.success:
             tool_results.append(statute_results)
-            for item in statute_results.data.get('results', [])[:5]:
-                analysis.retrieved_evidence.append({
-                    'source_id': item.get('statute_id', ''),
-                    'type': 'statute',
-                    'provision': item.get('provision_name', ''),
-                    'snippet': item.get('text_snippet', '')[:200]
-                })
+            for item in statute_results.data.get("results", [])[:5]:
+                analysis.retrieved_evidence.append(
+                    {
+                        "source_id": item.get("statute_id", ""),
+                        "type": "statute",
+                        "provision": item.get("provision_name", ""),
+                        "snippet": item.get("text_snippet", "")[:200],
+                    }
+                )
 
         if case_results.success:
             tool_results.append(case_results)
-            for item in case_results.data.get('results', [])[:5]:
-                analysis.retrieved_evidence.append({
-                    'source_id': item.get('case_id', ''),
-                    'type': 'case',
-                    'title': item.get('case_title', ''),
-                    'snippet': item.get('text_snippet', '')[:200]
-                })
+            for item in case_results.data.get("results", [])[:5]:
+                analysis.retrieved_evidence.append(
+                    {
+                        "source_id": item.get("case_id", ""),
+                        "type": "case",
+                        "title": item.get("case_title", ""),
+                        "snippet": item.get("text_snippet", "")[:200],
+                    }
+                )
 
         # Full document lookup for top results
-        add_event(analysis.analysis_id, "RETRIEVAL", EventType.STAGE_START,
-                  EventStatus.RUNNING, "Fetching full documents for top results")
+        add_event(
+            analysis.analysis_id,
+            "RETRIEVAL",
+            EventType.STAGE_START,
+            EventStatus.RUNNING,
+            "Fetching full documents for top results",
+        )
 
-        for item in statute_results.data.get('results', [])[:3] if statute_results.success else []:
-            statute_id = item.get('statute_id', '')
-            full_result = legal_tools.get_statute_content(statute_id=statute_id, include_chunks=True)
+        for item in statute_results.data.get("results", [])[:3] if statute_results.success else []:
+            statute_id = item.get("statute_id", "")
+            full_result = legal_tools.get_statute_content(
+                statute_id=statute_id, include_chunks=True
+            )
             if full_result.success:
                 tool_results.append(full_result)
-                analysis.retrieved_evidence.append({
-                    'source_id': statute_id,
-                    'type': 'statute_full',
-                    'provision': full_result.data.get('provision_name', ''),
-                    'snippet': full_result.data.get('full_text', '')[:300]
-                })
+                analysis.retrieved_evidence.append(
+                    {
+                        "source_id": statute_id,
+                        "type": "statute_full",
+                        "provision": full_result.data.get("provision_name", ""),
+                        "snippet": full_result.data.get("full_text", "")[:300],
+                    }
+                )
 
-        add_event(analysis.analysis_id, "RETRIEVAL", EventType.STAGE_COMPLETE,
-                  EventStatus.COMPLETED, f"Total evidence pieces: {len(analysis.retrieved_evidence)}")
+        add_event(
+            analysis.analysis_id,
+            "RETRIEVAL",
+            EventType.STAGE_COMPLETE,
+            EventStatus.COMPLETED,
+            f"Total evidence pieces: {len(analysis.retrieved_evidence)}",
+        )
 
         # Stage 4: Agent Tool Execution (if agentic)
         if analysis.rag_mode == "agentic":
-            add_event(analysis.analysis_id, "AGENT_EXECUTION", EventType.STAGE_START,
-                      EventStatus.RUNNING, "Starting agentic RAG orchestration")
+            add_event(
+                analysis.analysis_id,
+                "AGENT_EXECUTION",
+                EventType.STAGE_START,
+                EventStatus.RUNNING,
+                "Starting agentic RAG orchestration",
+            )
 
             # Run orchestrator
             answer = orchestrator.answer_question(analysis.input_data)
@@ -629,337 +408,374 @@ async def run_question_analysis(analysis: AnalysisState):
             analysis.final_answer = answer.answer
             analysis.tool_trace = answer.tool_trace
             analysis.token_usage = {
-                'total': answer.tokens_used,
-                'prompt_tokens': answer.prompt_tokens,
-                'completion_tokens': answer.completion_tokens,
-                'reasoning_tokens': answer.reasoning_tokens,
+                "total": answer.tokens_used,
+                "prompt_tokens": answer.prompt_tokens,
+                "completion_tokens": answer.completion_tokens,
+                "reasoning_tokens": answer.reasoning_tokens,
             }
 
             # Add tool trace events
             for tc in answer.tool_trace:
-                add_event(analysis.analysis_id, "AGENT_EXECUTION", EventType.TOOL_CALL,
-                          EventStatus.COMPLETED if tc.get('status') == 'success' else EventStatus.FAILED,
-                          f"{tc.get('tool_name', 'unknown')}: {tc.get('status', 'unknown')}",
-                          {
-                              'tool': tc.get('tool_name'),
-                              'arguments': tc.get('arguments', {}),
-                              'duration_ms': tc.get('execution_time_ms', 0),
-                              'iteration': tc.get('iteration', 0),
-                          })
+                add_event(
+                    analysis.analysis_id,
+                    "AGENT_EXECUTION",
+                    EventType.TOOL_CALL,
+                    EventStatus.COMPLETED if tc.get("status") == "success" else EventStatus.FAILED,
+                    f"{tc.get('tool_name', 'unknown')}: {tc.get('status', 'unknown')}",
+                    {
+                        "tool": tc.get("tool_name"),
+                        "arguments": tc.get("arguments", {}),
+                        "duration_ms": tc.get("execution_time_ms", 0),
+                        "iteration": tc.get("iteration", 0),
+                    },
+                )
 
-            add_event(analysis.analysis_id, "AGENT_EXECUTION", EventType.STAGE_COMPLETE,
-                      EventStatus.COMPLETED, f"Agent completed with {len(answer.tool_trace)} tool calls")
+            add_event(
+                analysis.analysis_id,
+                "AGENT_EXECUTION",
+                EventType.STAGE_COMPLETE,
+                EventStatus.COMPLETED,
+                f"Agent completed with {len(answer.tool_trace)} tool calls",
+            )
 
         else:
             # Standard RAG - use answer generator directly
             from indian_legal_rag.generation import create_answer_generator
-            answer_gen = create_answer_generator(legal_tools=legal_tools)
+
+            answer_gen = answer_generator
             answer = answer_gen.generate_answer(
-                question=analysis.input_data,
-                tool_results=tool_results,
-                tool_trace=[]
+                question=analysis.input_data, tool_results=tool_results, tool_trace=[]
             )
             analysis.final_answer = answer.answer
             analysis.token_usage = {
-                'total': answer.tokens_used,
-                'prompt_tokens': answer.prompt_tokens,
-                'completion_tokens': answer.completion_tokens,
-                'reasoning_tokens': answer.reasoning_tokens,
+                "total": answer.tokens_used,
+                "prompt_tokens": answer.prompt_tokens,
+                "completion_tokens": answer.completion_tokens,
+                "reasoning_tokens": answer.reasoning_tokens,
             }
 
+        if answer.status.value == "error":
+            raise RuntimeError("Model failed")
         # Stage 5: Evidence Verification
-        add_event(analysis.analysis_id, "EVIDENCE_VERIFICATION", EventType.STAGE_START,
-                  EventStatus.RUNNING, "Verifying citations and evidence")
+        add_event(
+            analysis.analysis_id,
+            "EVIDENCE_VERIFICATION",
+            EventType.STAGE_START,
+            EventStatus.RUNNING,
+            "Verifying citations and evidence",
+        )
 
-        if analysis.tool_trace or tool_results:
-            # Use the evidence policy from orchestrator
-            verification = orchestrator.evidence_policy.verify_citations(
-                [], analysis.final_answer or ""
-            )
+        if answer.verification is not None:
+            verification = answer.verification
             analysis.verification_result = {
-                'overall_strength': verification.overall_strength.value,
-                'verified_count': verification.verified_count,
-                'total_count': verification.total_count,
-                'verification_rate': verification.verification_rate,
-                'summary': verification.summary,
+                "overall_strength": verification.overall_strength.value,
+                "verified_count": verification.verified_count,
+                "total_count": verification.total_count,
+                "verification_rate": verification.verification_rate,
+                "summary": verification.summary,
             }
-            add_event(analysis.analysis_id, "EVIDENCE_VERIFICATION", EventType.VERIFICATION_RESULT,
-                      EventStatus.COMPLETED,
-                      f"Verification complete: {verification.overall_strength.value} "
-                      f"({verification.verified_count}/{verification.total_count} verified)")
+            add_event(
+                analysis.analysis_id,
+                "EVIDENCE_VERIFICATION",
+                EventType.VERIFICATION_RESULT,
+                EventStatus.COMPLETED,
+                f"Verification complete: {verification.overall_strength.value} "
+                f"({verification.verified_count}/{verification.total_count} verified)",
+            )
         else:
-            add_event(analysis.analysis_id, "EVIDENCE_VERIFICATION", EventType.STAGE_SKIP,
-                      EventStatus.SKIPPED, "No citations to verify")
+            add_event(
+                analysis.analysis_id,
+                "EVIDENCE_VERIFICATION",
+                EventType.STAGE_SKIP,
+                EventStatus.SKIPPED,
+                "No citations to verify",
+            )
 
         # Stage 6: LLM Generation
-        add_event(analysis.analysis_id, "LLM_GENERATION", EventType.STAGE_START,
-                  EventStatus.RUNNING, "Generating final answer with LLM")
+        add_event(
+            analysis.analysis_id,
+            "LLM_GENERATION",
+            EventType.STAGE_START,
+            EventStatus.RUNNING,
+            "Generating final answer with LLM",
+        )
 
         # Already done in orchestrator
-        add_event(analysis.analysis_id, "LLM_GENERATION", EventType.LLM_GENERATION,
-                  EventStatus.COMPLETED,
-                  f"Generation complete. Tokens: {analysis.token_usage.get('total', 0)}",
-                  analysis.token_usage)
+        add_event(
+            analysis.analysis_id,
+            "LLM_GENERATION",
+            EventType.LLM_GENERATION,
+            EventStatus.COMPLETED,
+            f"Generation complete. Tokens: {analysis.token_usage.get('total', 0)}",
+            analysis.token_usage,
+        )
 
         # Stage 7: Report Generation
-        add_event(analysis.analysis_id, "REPORT_GENERATION", EventType.STAGE_START,
-                  EventStatus.RUNNING, "Generating PDF and TXT reports")
+        add_event(
+            analysis.analysis_id,
+            "REPORT_GENERATION",
+            EventType.STAGE_START,
+            EventStatus.RUNNING,
+            "Generating PDF and TXT reports",
+        )
 
-        pdf_path = generate_pdf_report(analysis)
-        txt_path = generate_txt_report(analysis)
+        save_review(analysis)
+        pdf_path, txt_path = analysis.pdf_path, analysis.txt_path
 
         analysis.pdf_path = pdf_path
         analysis.txt_path = txt_path
 
-        add_event(analysis.analysis_id, "REPORT_GENERATION", EventType.REPORT_GENERATED,
-                  EventStatus.COMPLETED, f"Reports generated: {Path(pdf_path).name}, {Path(txt_path).name}",
-                  {"pdf": Path(pdf_path).name, "txt": Path(txt_path).name})
+        add_event(
+            analysis.analysis_id,
+            "REPORT_GENERATION",
+            EventType.REPORT_GENERATED,
+            EventStatus.COMPLETED,
+            f"Reports generated: {Path(pdf_path).name}, {Path(txt_path).name}",
+            {"pdf": Path(pdf_path).name, "txt": Path(txt_path).name},
+        )
 
         # Final Answer
-        add_event(analysis.analysis_id, "FINAL_ANSWER", EventType.FINAL_ANSWER,
-                  EventStatus.COMPLETED, "Analysis complete",
-                  {"answer_preview": analysis.final_answer[:200] if analysis.final_answer else ""})
+        add_event(
+            analysis.analysis_id,
+            "FINAL_ANSWER",
+            EventType.FINAL_ANSWER,
+            EventStatus.COMPLETED,
+            "Analysis complete",
+            {"answer_preview": analysis.final_answer[:200] if analysis.final_answer else ""},
+        )
 
         analysis.status = "completed"
         analysis.latency_ms = (time.time() - start_time) * 1000
 
-    except Exception as e:
+    except Exception:
         analysis.status = "failed"
-        analysis.error = str(e)
+        analysis.error = (
+            "The configured provider or retrieval service failed. Check the local configuration."
+        )
         analysis.latency_ms = (time.time() - start_time) * 1000
-        add_event(analysis.analysis_id, "ERROR", EventType.ERROR,
-                  EventStatus.FAILED, f"Analysis failed: {str(e)}")
-        raise
+        add_event(
+            analysis.analysis_id, "ERROR", EventType.ERROR, EventStatus.FAILED, analysis.error
+        )
+        return
 
 
-async def run_contract_analysis(analysis: AnalysisState):
-    """Run contract document analysis using existing RAG pipeline per clause."""
-    start_time = time.time()
-    analysis.status = "running"
+def contract_text(value):
+    return (
+        DEMO_CONTRACT_PATH.read_text(encoding="utf-8")
+        if value == DEMO_CONTRACT_PATH.name
+        else value
+    )
+
+
+@app.post("/api/inspect-contract")
+def inspect_input(request: AnalyzeRequest):
+    text = contract_text(request.input_data)
+    try:
+        return {**inspect_contract(text), "clauses": len(list(clauses(text)))}
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@app.get("/api/sources/{source_id}")
+def get_source(source_id: str):
+    if source_id not in DOCS:
+        raise HTTPException(404, "Unknown source")
+    return DOCS[source_id]
+
+
+@app.post("/api/upload-contract")
+def upload_contract(file: UploadFile = File(...)):
+    try:
+        text = extract(file.filename or "", file.file.read(8_000_001))
+        return dict(
+            filename=file.filename,
+            content=text,
+            content_preview=text[:1000],
+            **inspect_contract(text),
+        )
+    except Exception as exc:
+        raise HTTPException(
+            422,
+            "Cannot read this document. Use UTF-8 TXT, text PDF or DOCX up to 8 MB. Run OCR on scans.",
+        ) from exc
+
+
+def save_review(a):
+    from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer
+    from reportlab.lib.styles import getSampleStyleSheet
+    from xml.sax.saxutils import escape
+
+    base = REPORTS_DIR / f"{a.analysis_id}_{a.input_type}_report"
+    a.txt_path = str(base.with_suffix(".txt"))
+    a.pdf_path = str(base.with_suffix(".pdf"))
+    content = a.final_answer
+    if a.input_type == "question" and a.verification_result:
+        content += "\n" + a.verification_result["summary"]
+        for ev in a.retrieved_evidence:
+            content += f"\n[{ev['source_id']}] {ev.get('snippet', '')}"
+    Path(a.txt_path).write_text(content, encoding="utf-8")
+    styles = getSampleStyleSheet()
+    story = [Paragraph("LexIndia AI | Research review", styles["Title"])]
+    for line in content.splitlines():
+        if not line.strip():
+            story.append(Spacer(1, 7))
+        else:
+            story.append(
+                Paragraph(
+                    escape(line), styles["Heading3" if line.startswith("Clause ") else "BodyText"]
+                )
+            )
+    SimpleDocTemplate(a.pdf_path).build(story)
+
+
+def local_question(a):
+    queries = [a.input_data]
+    if a.rag_mode == "agentic" and "fundamental rights" in a.input_data.lower():
+        queries += [f"Article {n}" for n in (14, 19, 21, 32)]
+    ids = set()
+    for q in queries:
+        for d, body, _ in library().search(q, 3):
+            if d["id"] not in ids:
+                a.retrieved_evidence.append(
+                    dict(
+                        source_id=d["id"],
+                        type="Provision",
+                        snippet=body,
+                        url=d["url"],
+                        provision=d["title"],
+                    )
+                )
+                ids.add(d["id"])
+    if a.rag_mode == "agentic" and re.search(
+        r"(?i)section 28\b|indusind|bank guarantee", a.input_data
+    ):
+        for d, body, _ in library().search(a.input_data, 1, cases=True):
+            a.retrieved_evidence.append(
+                dict(
+                    source_id=d["id"],
+                    type="Judgment",
+                    snippet=body,
+                    url=d["url"],
+                    provision=d["title"],
+                )
+            )
+    a.final_answer = (
+        "Local research excerpts. Check the full text and effective date before relying on them.\n"
+    )
+    if not a.retrieved_evidence:
+        a.final_answer += "No matching provision in the local collection."
+    for ev in a.retrieved_evidence:
+        a.final_answer += f"\n{ev['provision']} [{ev['source_id']}]\n{ev['snippet']}\n{ev['url']}\n"
+    a.tool_trace = [
+        dict(tool="Local search", status="completed", arguments={"query": q}) for q in queries
+    ]
+
+
+def contract_review(a):
+    text = contract_text(a.input_data)
+    a.findings = review(text, a.facts, a.rag_mode == "agentic")
+    a.retrieved_evidence = evidence(a.findings)
+    total = sum(i["version"] is not None for r in a.findings for i in r["issues"])
+    count = len(a.retrieved_evidence)
+    covered = len({ev["clause"] for ev in a.retrieved_evidence})
+    summary = f"{count}/{total} version citations matched the local register. {covered}/{len(a.findings)} clauses have dated evidence."
+    a.verification_result = dict(
+        overall_strength="Source match" if count else "Needs review",
+        verified_count=count,
+        total_count=total,
+        verification_rate=count / total if total else None,
+        supported_clauses=covered,
+        summary=summary,
+    )
+    lines = [
+        "Contract review for human assessment",
+        summary,
+        "Source matching does not establish legal compliance.",
+        "Reviewer inputs: " + a.facts.model_dump_json(),
+        "Offsets refer to the extracted text. Undated references are research leads.",
+    ]
+    if a.findings[0]["start"]:
+        lines += ["Preamble", text[: a.findings[0]["start"]]]
+    provider = None
+    if a.use_provider:
+        from indian_legal_rag.llm.provider import get_default_provider
+        from indian_legal_rag.review import select_passages
+
+        provider = get_default_provider()
+    for row in a.findings:
+        lines += [
+            "",
+            f"Clause {row['number']} (page {row['page']}, characters {row['start']}–{row['end']})",
+            row["text"].strip(),
+        ]
+        for issue in row["issues"]:
+            lines += [issue["topic"] + " — " + issue["status"] + ". " + issue["reason"]]
+            v = issue["version"]
+            if v:
+                lines += [
+                    f"Indian Contract Act, section 28 [{v['id']}], from {v['start']} until {v['end'] or 'open end'} (end exclusive).",
+                    v["passage"],
+                    CASE["title"],
+                    CASE["url"],
+                    DOCS["1224074"]["url"],
+                ]
+        if provider:
+            row["selections"] = select_passages(row, provider)
+            if not row["selections"]:
+                lines.append("No model-selected quotation passed the source check.")
+            for entry in row["selections"]:
+                lines.append(f"Model-selected research excerpt [{entry['id']}]: {entry['quote']}")
+        for sid in row["candidates"]:
+            d = DOCS[sid]
+            lines += [f"Candidate only: {d['title']} [{sid}]", d["body"][:320], d["url"]]
+        a.tool_trace.append(
+            dict(
+                tool="Clause review",
+                status="completed",
+                arguments=dict(
+                    clause=row["number"], searches=row["searches"], candidates=row["candidates"]
+                ),
+            )
+        )
+    a.final_answer = "\n".join(lines)
+
+
+def run_local(a):
+    start = time.perf_counter()
+    a.status = "running"
+
+    def event(stage, message, kind=EventType.STAGE_COMPLETE):
+        add_event(a.analysis_id, stage, kind, EventStatus.COMPLETED, message)
 
     try:
-        # Stage 1: Input Received
-        add_event(analysis.analysis_id, "INPUT_RECEIVED", EventType.STAGE_START,
-                  EventStatus.RUNNING, f"Contract document received: {analysis.input_data}")
-        await asyncio.sleep(0.1)
-        add_event(analysis.analysis_id, "INPUT_RECEIVED", EventType.STAGE_COMPLETE,
-                  EventStatus.COMPLETED, "Contract document loaded")
-
-        # Stage 2: Document Processing
-        add_event(analysis.analysis_id, "DOCUMENT_PROCESSING", EventType.STAGE_START,
-                  EventStatus.RUNNING, "Extracting text from contract")
-
-        # Load contract text
-        if analysis.input_data == "sample_service_agreement.txt":
-            contract_text = DEMO_CONTRACT_PATH.read_text(encoding="utf-8")
+        event("INPUT_RECEIVED", "Input validated")
+        if a.input_type == "contract":
+            event("DOCUMENT_PROCESSING", "Full text extracted")
+            contract_review(a)
+            event("CLAUSE_ANALYSIS", f"{len(a.findings)} clauses reviewed using {library().method}")
+            event(
+                "EVIDENCE_VERIFICATION",
+                a.verification_result["summary"],
+                EventType.VERIFICATION_RESULT,
+            )
         else:
-            # For uploaded files, we'd extract here
-            contract_text = analysis.input_data
+            local_question(a)
+            event(
+                "RETRIEVAL",
+                f"{len(a.retrieved_evidence)} sources via {library().method}",
+                EventType.RETRIEVAL_RESULT,
+            )
+        save_review(a)
+        event("REPORT_GENERATION", "PDF and text available", EventType.REPORT_GENERATED)
+        event("FINAL_ANSWER", "Review complete", EventType.FINAL_ANSWER)
+        a.status = "completed"
+    except Exception:
+        a.error = "Could not complete the review. Check the selected provider, local model path and input."
+        add_event(a.analysis_id, "ERROR", EventType.ERROR, EventStatus.FAILED, a.error)
+        a.status = "failed"
+    finally:
+        a.latency_ms = (time.perf_counter() - start) * 1000
 
-        # Extract clauses (simple regex-based)
-        import re
-        clause_pattern = r'(CLAUSE \d+:.*?)(?=CLAUSE \d+:|SCHEDULE|SIGNATURES|$)'
-        clauses = re.findall(clause_pattern, contract_text, re.DOTALL | re.IGNORECASE)
-
-        if not clauses:
-            # Try alternative pattern
-            clause_pattern = r'(?:^|\n)(\d+\.\d+\s+[A-Z\s]+)(?:\n(.*?))?(?=\n\d+\.\d+\s+[A-Z\s]+|\nSCHEDULE|\nSIGNATURES|$)'
-            matches = re.findall(clause_pattern, contract_text, re.MULTILINE | re.DOTALL)
-            clauses = [f"{m[0]} {m[1]}" for m in matches if m[1].strip()]
-
-        # Fallback: split by "CLAUSE" keyword
-        if not clauses:
-            parts = contract_text.split("CLAUSE")
-            clauses = ["CLAUSE " + p.strip() for p in parts[1:] if p.strip()]
-
-        add_event(analysis.analysis_id, "DOCUMENT_PROCESSING", EventType.STAGE_COMPLETE,
-                  EventStatus.COMPLETED, f"Extracted {len(clauses)} clauses from contract",
-                  {"clause_count": len(clauses)})
-
-        # Initialize components
-        # Clear settings cache to pick up environment variables
-        from indian_legal_rag.config import get_settings as get_settings_func
-        get_settings_func.cache_clear()
-
-        settings = get_settings()
-        legal_tools = create_legal_tools(
-            index_dir=settings.paths.index_dir,
-            processed_dir=settings.paths.processed_data_dir,
-            default_top_k=10,
-        )
-
-        # Create provider based on settings
-        from indian_legal_rag.llm.provider import get_default_provider
-        llm_provider = get_default_provider()
-
-        # Create answer generator with settings-based provider
-        from indian_legal_rag.generation import create_answer_generator
-        answer_generator = create_answer_generator(
-            llm_provider=llm_provider,
-            legal_tools=legal_tools,
-        )
-
-        orchestrator = create_orchestrator(
-            legal_tools=legal_tools,
-            answer_generator=answer_generator,
-            max_tool_calls=8,
-            max_iterations=2,
-            enable_case_tools=True,
-            enable_statute_tools=True,
-            enable_full_document_lookup=True,
-        )
-
-        # Analyze each clause
-        all_analyses = []
-        total_tool_calls = 0
-
-        for i, clause in enumerate(clauses[:8]):  # Limit to 8 clauses for demo
-            clause_num = i + 1
-
-            add_event(analysis.analysis_id, f"CLAUSE_{clause_num}_ANALYSIS", EventType.STAGE_START,
-                      EventStatus.RUNNING, f"Analyzing clause {clause_num}")
-
-            # Create focused question for this clause
-            clause_question = f"Analyze this contract clause for legal compliance under Indian law: {clause[:500]}"
-            print(f"DEBUG: Clause {clause_num} question length: {len(clause_question)}")
-
-            # Run orchestrator for this clause
-            try:
-                print(f"DEBUG: Calling orchestrator.answer_question for clause {clause_num}...")
-                answer = orchestrator.answer_question(clause_question)
-                print(f"DEBUG: orchestrator.answer_question completed for clause {clause_num}")
-            except Exception as e:
-                print(f"DEBUG: Error in orchestrator.answer_question for clause {clause_num}: {e}")
-                import traceback
-                traceback.print_exc()
-                raise
-
-            clause_analysis = {
-                'clause_number': clause_num,
-                'clause_excerpt': clause[:300],
-                'analysis': answer.answer,
-                'tool_trace': answer.tool_trace,
-                'verification': None,
-            }
-
-            # Verification
-            if answer.tool_trace:
-                try:
-                    print(f"DEBUG: Running verification for clause {clause_num}...")
-                    verification = orchestrator.evidence_policy.verify_citations([], answer.answer)
-                    print(f"DEBUG: Verification completed for clause {clause_num}")
-                    clause_analysis['verification'] = {
-                        'overall_strength': verification.overall_strength.value,
-                        'verified_count': verification.verified_count,
-                        'total_count': verification.total_count,
-                        'verification_rate': verification.verification_rate,
-                    }
-                except Exception as e:
-                    print(f"DEBUG: Error in verification for clause {clause_num}: {e}")
-                    import traceback
-                    traceback.print_exc()
-                    raise
-
-            # Add to trace
-            for tc in answer.tool_trace:
-                analysis.tool_trace.append(tc)
-                total_tool_calls += 1
-
-            # Collect evidence
-            if answer.verification and answer.verification.citations:
-                for cite in answer.verification.citations:
-                    analysis.retrieved_evidence.append({
-                        'source_id': cite.source_id,
-                        'type': cite.source_type,
-                        'claim': cite.claim[:100],
-                        'snippet': cite.quoted_text[:200] if cite.quoted_text else '',
-                        'status': cite.status.value,
-                    })
-
-            all_analyses.append(clause_analysis)
-
-            add_event(analysis.analysis_id, f"CLAUSE_{clause_num}_ANALYSIS", EventType.STAGE_COMPLETE,
-                      EventStatus.COMPLETED, f"Clause {clause_num} analyzed",
-                      {"tools_used": len(answer.tool_trace)})
-            print(f"DEBUG: Clause {clause_num} completed successfully")
-
-        # Combine all analyses into final answer
-        analysis.final_answer = f"CONTRACT ANALYSIS REPORT\n{'='*60}\n\n"
-        analysis.final_answer += f"Document: {analysis.input_data}\n"
-        analysis.final_answer += f"Clauses Analyzed: {len(all_analyses)}\n"
-        analysis.final_answer += f"Total Tool Calls: {total_tool_calls}\n\n"
-
-        for ca in all_analyses:
-            analysis.final_answer += f"\n--- CLAUSE {ca['clause_number']} ---\n"
-            analysis.final_answer += f"Excerpt: {ca['clause_excerpt'][:200]}...\n\n"
-            analysis.final_answer += f"Analysis:\n{ca['analysis']}\n"
-            if ca['verification']:
-                analysis.final_answer += f"\nVerification: {ca['verification']['overall_strength']} "
-                analysis.final_answer += f"({ca['verification']['verified_count']}/{ca['verification']['total_count']} verified)\n"
-
-        # Token usage (aggregate)
-        analysis.token_usage = {
-            'total': sum(len(a['analysis']) for a in all_analyses) // 4,  # rough estimate
-            'prompt_tokens': 0,
-            'completion_tokens': 0,
-            'reasoning_tokens': 0,
-        }
-
-        # Stage: Evidence Verification (aggregate)
-        add_event(analysis.analysis_id, "EVIDENCE_VERIFICATION", EventType.STAGE_START,
-                  EventStatus.RUNNING, "Aggregating evidence verification results")
-
-        total_verified = sum(1 for a in all_analyses if a['verification'] and a['verification'].get('verified_count', 0) > 0)
-        total_citations = sum(a['verification'].get('total_count', 0) for a in all_analyses if a['verification'])
-
-        analysis.verification_result = {
-            'overall_strength': 'moderate' if total_verified > 0 else 'insufficient',
-            'verified_count': total_verified,
-            'total_count': total_citations,
-            'verification_rate': total_verified / max(1, total_citations),
-            'summary': f"{total_verified} clauses with verified evidence out of {len(all_analyses)} analyzed"
-        }
-
-        add_event(analysis.analysis_id, "EVIDENCE_VERIFICATION", EventType.VERIFICATION_RESULT,
-                  EventStatus.COMPLETED, f"Verification: {analysis.verification_result['summary']}")
-
-        # Stage: LLM Generation
-        add_event(analysis.analysis_id, "LLM_GENERATION", EventType.LLM_GENERATION,
-                  EventStatus.COMPLETED, f"Contract analysis complete with {len(all_analyses)} clauses")
-
-        # Stage: Report Generation
-        add_event(analysis.analysis_id, "REPORT_GENERATION", EventType.STAGE_START,
-                  EventStatus.RUNNING, "Generating PDF and TXT reports")
-
-        pdf_path = generate_pdf_report(analysis)
-        txt_path = generate_txt_report(analysis)
-
-        analysis.pdf_path = pdf_path
-        analysis.txt_path = txt_path
-
-        add_event(analysis.analysis_id, "REPORT_GENERATION", EventType.REPORT_GENERATED,
-                  EventStatus.COMPLETED, f"Reports generated: {Path(pdf_path).name}, {Path(txt_path).name}",
-                  {"pdf": Path(pdf_path).name, "txt": Path(txt_path).name})
-
-        # Final Answer
-        add_event(analysis.analysis_id, "FINAL_ANSWER", EventType.FINAL_ANSWER,
-                  EventStatus.COMPLETED, "Contract analysis complete")
-
-        analysis.status = "completed"
-        analysis.latency_ms = (time.time() - start_time) * 1000
-
-    except Exception as e:
-        analysis.status = "failed"
-        analysis.error = str(e)
-        analysis.latency_ms = (time.time() - start_time) * 1000
-        add_event(analysis.analysis_id, "ERROR", EventType.ERROR,
-                  EventStatus.FAILED, f"Analysis failed: {str(e)}")
-        raise
-
-
-# ============================================================
-# API Endpoints
-# ============================================================
 
 @app.get("/api/health")
 async def health_check():
@@ -968,7 +784,7 @@ async def health_check():
         "status": "healthy",
         "service": "LexIndia AI",
         "version": "1.0.0",
-        "timestamp": datetime.now().isoformat()
+        "timestamp": datetime.now().isoformat(),
     }
 
 
@@ -982,26 +798,35 @@ async def start_analysis(request: AnalyzeRequest, background_tasks: BackgroundTa
     if request.rag_mode not in ["standard", "agentic"]:
         raise HTTPException(status_code=400, detail="rag_mode must be 'standard' or 'agentic'")
 
+    if not request.input_data.strip() or len(request.input_data) > 250000:
+        raise HTTPException(422, "Check the input length")
+    if request.input_type == "contract":
+        try:
+            list(clauses(contract_text(request.input_data)))
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
     # Create analysis
-    analysis_id = str(uuid.uuid4())[:12]
+    analysis_id = uuid.uuid4().hex
     analysis = AnalysisState(
         analysis_id=analysis_id,
         input_type=request.input_type,
         input_data=request.input_data,
         rag_mode=request.rag_mode,
+        facts=request.facts,
+        use_provider=request.use_provider,
     )
     analyses[analysis_id] = analysis
 
     # Run in background
-    if request.input_type == "question":
+    if request.input_type == "question" and request.use_provider:
         background_tasks.add_task(run_question_analysis, analysis)
     else:
-        background_tasks.add_task(run_contract_analysis, analysis)
+        background_tasks.add_task(run_local, analysis)
 
     return AnalyzeResponse(
         analysis_id=analysis_id,
         status="started",
-        message=f"Analysis started. Use /api/analyze/{analysis_id}/events for live updates."
+        message=f"Analysis started. Use /api/analyze/{analysis_id}/events for live updates.",
     )
 
 
@@ -1018,22 +843,17 @@ async def get_events(analysis_id: str):
 
         while True:
             # Send new events
-            for event in analysis.events[last_idx:]:
-                yield {
-                    "event": event.event_type,
-                    "data": json.dumps(event.model_dump())
-                }
-            last_idx = len(analysis.events)
+            batch = analysis.events[last_idx:]
+            for event in batch:
+                yield {"event": event.event_type, "data": json.dumps(event.model_dump())}
+            last_idx += len(batch)
 
             # Check if analysis is complete
             if analysis.status in ["completed", "failed"]:
                 # Send final event if not already sent
                 if last_idx < len(analysis.events):
                     for event in analysis.events[last_idx:]:
-                        yield {
-                            "event": event.event_type,
-                            "data": json.dumps(event.model_dump())
-                        }
+                        yield {"event": event.event_type, "data": json.dumps(event.model_dump())}
                 break
 
             # Heartbeat every 5 seconds (10 cycles * 0.5s) to keep SSE connection alive
@@ -1042,7 +862,9 @@ async def get_events(analysis_id: str):
                 heartbeat_counter = 0
                 yield {
                     "event": "heartbeat",
-                    "data": json.dumps({"timestamp": datetime.now().isoformat(), "status": analysis.status})
+                    "data": json.dumps(
+                        {"timestamp": datetime.now().isoformat(), "status": analysis.status}
+                    ),
                 }
 
             await asyncio.sleep(0.5)
@@ -1064,6 +886,7 @@ async def get_result(analysis_id: str):
         "input_data": analysis.input_data,
         "rag_mode": analysis.rag_mode,
         "final_answer": analysis.final_answer,
+        "findings": analysis.findings,
         "tool_trace": analysis.tool_trace,
         "retrieved_evidence": analysis.retrieved_evidence,
         "verification_result": analysis.verification_result,
@@ -1084,9 +907,21 @@ async def get_reports(analysis_id: str):
     analysis = analyses[analysis_id]
     reports = []
     if analysis.pdf_path and Path(analysis.pdf_path).exists():
-        reports.append({"type": "pdf", "filename": Path(analysis.pdf_path).name, "url": f"/api/reports/{Path(analysis.pdf_path).name}"})
+        reports.append(
+            {
+                "type": "pdf",
+                "filename": Path(analysis.pdf_path).name,
+                "url": f"/api/reports/{Path(analysis.pdf_path).name}",
+            }
+        )
     if analysis.txt_path and Path(analysis.txt_path).exists():
-        reports.append({"type": "txt", "filename": Path(analysis.txt_path).name, "url": f"/api/reports/{Path(analysis.txt_path).name}"})
+        reports.append(
+            {
+                "type": "txt",
+                "filename": Path(analysis.txt_path).name,
+                "url": f"/api/reports/{Path(analysis.txt_path).name}",
+            }
+        )
 
     return {"reports": reports}
 
@@ -1094,6 +929,8 @@ async def get_reports(analysis_id: str):
 @app.get("/api/reports/{filename}")
 async def download_report(filename: str):
     """Download a generated report."""
+    if Path(filename).name != filename or not filename.endswith((".pdf", ".txt")):
+        raise HTTPException(404)
     filepath = REPORTS_DIR / filename
     if not filepath.exists():
         raise HTTPException(status_code=404, detail="Report not found")
@@ -1102,22 +939,7 @@ async def download_report(filename: str):
     return FileResponse(filepath, media_type=media_type, filename=filename)
 
 
-@app.post("/api/upload-contract")
-async def upload_contract(file: UploadFile = File(...)):
-    """Upload a contract PDF for analysis."""
-    if not file.filename.endswith(('.pdf', '.txt', '.docx')):
-        raise HTTPException(status_code=400, detail="Only PDF, TXT, or DOCX files supported")
-
-    # For demo, just read text files directly
-    if file.filename.endswith('.txt'):
-        content = await file.read()
-        return {"filename": file.filename, "content_preview": content[:1000].decode('utf-8', errors='ignore')}
-
-    # For PDF/DOCX, we'd need extraction - simplified for demo
-    content = await file.read()
-    return {"filename": file.filename, "size": len(content), "message": "File uploaded. PDF extraction not implemented in demo."}
-
-
 if __name__ == "__main__":
     import uvicorn
+
     uvicorn.run("api.main:app", host="127.0.0.1", port=8001, reload=True)

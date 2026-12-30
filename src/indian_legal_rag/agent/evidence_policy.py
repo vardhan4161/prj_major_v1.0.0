@@ -674,7 +674,7 @@ def extract_citations_from_answer(answer_text: str) -> list[dict[str, Any]]:
                 claim = preceding_text[-200:] if len(preceding_text) > 200 else preceding_text
 
         # Determine source type from ID prefix
-        if source_id.startswith("statute_candidates"):
+        if source_id.isdigit() or source_id.startswith("statute_candidates"):
             source_type = "statute"
             # Extract base statute ID from chunk ID (for lookup purposes)
             # statute_candidates_{source_row_id} (full statute) or
@@ -688,7 +688,7 @@ def extract_citations_from_answer(answer_text: str) -> list[dict[str, Any]]:
                 base_statute_id = source_id
             else:
                 base_statute_id = source_id
-        elif source_id.startswith("dev_queries"):
+        elif source_id.startswith(("dev_queries", "SCR-")):
             source_type = "case"
             # dev_queries_{source_row_id} or dev_queries_{source_row_id}_{chunk_index}
             parts = source_id.split('_')
@@ -750,14 +750,14 @@ def format_citations_for_verification(
             # search_statutes results
             for item in result.data["results"]:
                 # Use doc_id (index document ID format) for display/citation
-                source_id = item.get("doc_id") or item.get("statute_id", "")
+                source_id = item.get("doc_id") or item.get("statute_id") or item.get("case_id", "")
                 # Use statute_id (numeric) for verification lookup
-                lookup_id = item.get("statute_id", "")
+                lookup_id = item.get("statute_id") or item.get("case_id", "")
                 # Use claim from answer if available, otherwise generic
                 claim = answer_claims.get(source_id, f"Relevant to: {query}")
                 citations.append({
                     "source_id": source_id,
-                    "source_type": "statute",
+                    "source_type": "case" if item.get("case_id") else "statute",
                     "claim": claim,
                     "quoted_text": item.get("text_snippet", ""),
                     "lookup_id": lookup_id,
@@ -817,4 +817,12 @@ def format_citations_for_verification(
                     "lookup_id": statute_id,
                 })
 
+    if answer_text:
+        # Only count citations used in the answer, including unsupported IDs.
+        index = {c["source_id"]: c for c in citations}
+        return [
+            {**c, "lookup_id": index[c["source_id"]]["lookup_id"] if c["source_id"] in index else "",
+             "source_type": index.get(c["source_id"], c)["source_type"]}
+            for c in answer_citations
+        ]
     return citations

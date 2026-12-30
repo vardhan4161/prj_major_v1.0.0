@@ -1,0 +1,132 @@
+[
+  {
+    "id": "expiry-1997-01-07",
+    "text": "The buyer\u2019s rights expire after six months.",
+    "facts": {
+      "agreement": "1997-01-07",
+      "parties": "Supplier and buyer",
+      "jurisdiction": "India",
+      "guarantee": "ordinary",
+      "confirmed": true
+    },
+    "version": "ICA28-1872-09-01",
+    "status": "Review"
+  },
+  {
+    "id": "expiry-1997-01-08",
+    "text": "The buyer\u2019s rights expire after six months.",
+    "facts": {
+      "agreement": "1997-01-08",
+      "parties": "Supplier and buyer",
+      "jurisdiction": "India",
+      "guarantee": "ordinary",
+      "confirmed": true
+    },
+    "version": "ICA28-1997-01-08",
+    "status": "Potential conflict"
+  },
+  {
+    "id": "expiry-None",
+    "text": "The buyer\u2019s rights expire after six months.",
+    "facts": {
+      "agreement": null,
+      "parties": "Supplier and buyer",
+      "jurisdiction": "India",
+      "guarantee": "ordinary",
+      "confirmed": true
+    },
+    "version": null,
+    "status": "Review"
+  },
+  {
+    "id": "guarantee-2013-01-17",
+    "text": "Under this bank guarantee, rights lapse after 12 months.",
+    "facts": {
+      "agreement": "2013-01-17",
+      "parties": "Supplier and buyer",
+      "jurisdiction": "India",
+      "guarantee": "bank",
+      "confirmed": true
+    },
+    "version": "ICA28-1997-01-08",
+    "status": "Potential conflict"
+  },
+  {
+    "id": "guarantee-2013-01-18",
+    "text": "Under this bank guarantee, rights lapse after 12 months.",
+    "facts": {
+      "agreement": "2013-01-18",
+      "parties": "Supplier and buyer",
+      "jurisdiction": "India",
+      "guarantee": "bank",
+      "confirmed": true
+    },
+    "version": "ICA28-2013-01-18",
+    "status": "Review"
+  },
+  {
+    "id": "guarantee-None",
+    "text": "Under this bank guarantee, rights lapse after 12 months.",
+    "facts": {
+      "agreement": null,
+      "parties": "Supplier and buyer",
+      "jurisdiction": "India",
+      "guarantee": "bank",
+      "confirmed": true
+    },
+    "version": null,
+    "status": "Review"
+  },
+  {
+    "id": "bar-1996-01-01",
+    "text": "The seller shall never sue the buyer.",
+    "facts": {
+      "agreement": "1996-01-01",
+      "parties": "Supplier and buyer",
+      "jurisdiction": "India",
+      "guarantee": "ordinary",
+      "confirmed": true
+    },
+    "version": "ICA28-1872-09-01",
+    "status": "Potential conflict"
+  },
+  {
+    "id": "bar-2014-01-01",
+    "text": "The seller shall never sue the buyer.",
+    "facts": {
+      "agreement": "2014-01-01",
+      "parties": "Supplier and buyer",
+      "jurisdiction": "India",
+      "guarantee": "ordinary",
+      "confirmed": true
+    },
+    "version": "ICA28-2013-01-18",
+    "status": "Potential conflict"
+  },
+  {
+    "id": "bar-None",
+    "text": "The seller shall never sue the buyer.",
+    "facts": {
+      "agreement": null,
+      "parties": "Supplier and buyer",
+      "jurisdiction": "India",
+      "guarantee": "ordinary",
+      "confirmed": true
+    },
+    "version": null,
+    "status": "Review"
+  },
+  {
+    "id": "exception-2025-01-01",
+    "text": "The rights expire after 30 days unless arbitration begins.",
+    "facts": {
+      "agreement": "2025-01-01",
+      "parties": "Supplier and buyer",
+      "jurisdiction": "India",
+      "guarantee": "ordinary",
+      "confirmed": true
+    },
+    "version": "ICA28-2013-01-18",
+    "status": "Review"
+  }
+]

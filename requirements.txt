@@ -44,3 +44,16 @@ pre-commit>=3.6.0
 black>=24.3.0
 isort>=5.13.0
 ruff>=0.3.0
+# Web API and document review
+fastapi
+uvicorn
+sse-starlette
+python-multipart
+python-docx>=1.1.2
+pypdf>=6.0
+pypdfium2
+Pillow
+python-dateutil
+reportlab
+httpx
+groq

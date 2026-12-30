@@ -153,8 +153,8 @@ class TestFreeTierValidation:
     def test_free_tier_models_allowlist(self):
         """Test that free-tier models are defined."""
         assert "gemini" in FREE_TIER_MODELS
-        assert "gemini-1.5-flash" in FREE_TIER_MODELS["gemini"]
-        assert "gemini-1.5-flash-8b" in FREE_TIER_MODELS["gemini"]
+        assert "gemini-2.5-flash" in FREE_TIER_MODELS["gemini"]
+        assert "gemini-2.5-flash-lite" in FREE_TIER_MODELS["gemini"]
 
     def test_free_tier_only_requires_explicit_provider(self):
         """Test that free_tier_only=True requires explicit_provider."""

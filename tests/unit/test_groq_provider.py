@@ -185,9 +185,9 @@ class TestFreeTierValidation:
     def test_free_tier_models_allowlist(self):
         """Test that free-tier models are defined."""
         assert "groq" in FREE_TIER_MODELS
-        assert "llama-3.1-8b-instant" in FREE_TIER_MODELS["groq"]
-        assert "llama-3.1-70b-versatile" in FREE_TIER_MODELS["groq"]
-        assert "gemma2-9b-it" in FREE_TIER_MODELS["groq"]
+        assert "openai/gpt-oss-20b" in FREE_TIER_MODELS["groq"]
+        assert "openai/gpt-oss-120b" in FREE_TIER_MODELS["groq"]
+        assert "google/gemma-2-9b-it" in FREE_TIER_MODELS["groq"]
 
 
 class TestSilentMockFallbackPrevention:

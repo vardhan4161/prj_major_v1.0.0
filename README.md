@@ -1,3 +1,11 @@
+# LexIndia AI
+
+[Contract review setup, demonstration, source licenses and pilot results](docs/PRC3.md)
+
+Run the FastAPI server on port 8001 and the Vite client on port 5173. The bundled collection supports offline research. Historical checks cover Section 28 of the Indian Contract Act. Review all findings with a qualified professional.
+
+The original research pipeline below uses separate external datasets and indexes.
+
 # Indian Legal Agentic RAG System
 
 An agentic Retrieval-Augmented Generation system for Indian legal question answering, inspired by the methodology from "Agentic RAG for Legal Question Answering in Civil Law: Evidence From the Korean Bar Examination" (IEEE Access, 2026), adapted for Indian legal sources.

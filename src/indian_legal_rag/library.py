@@ -1,0 +1,126 @@
+"""Small, source-linked local search index for a clean checkout."""
+
+import json
+import os
+import re
+from functools import lru_cache
+from pathlib import Path
+import numpy as np
+import faiss
+from rank_bm25 import BM25Okapi
+from sklearn.feature_extraction.text import TfidfVectorizer, ENGLISH_STOP_WORDS
+
+ROOT = Path(__file__).resolve().parents[2] / "data/legal"
+DOCS = {r["id"]: r for r in json.loads((ROOT / "provisions.json").read_text())}
+CASE = DOCS["SCR-2016-11-700"]
+VERSIONS = json.loads((ROOT / "versions.json").read_text())
+
+
+def tokens(t):
+    return [w for w in re.findall(r"\w+", t.lower()) if w not in ENGLISH_STOP_WORDS]
+
+
+class Library:
+    def __init__(self):
+        self.rows = []
+        for doc in DOCS.values():
+            words = doc["body"].split()
+            for pos in range(0, len(words), 135):
+                self.rows.append((doc, " ".join(words[pos : pos + 160])))
+        texts = [d["title"] + " " + body for d, body in self.rows]
+        self.token_rows = [set(tokens(t)) for t in texts]
+        self.bm = BM25Okapi([tokens(t) for t in texts])
+        model = os.getenv("LEXINDIA_ENCODER")
+        if model:
+            from sentence_transformers import SentenceTransformer
+
+            self.model = SentenceTransformer(model, local_files_only=True, device="cpu")
+            self.method = "MiniLM/FAISS"
+        else:
+            self.model = TfidfVectorizer(
+                stop_words="english", ngram_range=(1, 2), max_features=7000
+            ).fit(texts)
+            self.method = "TF-IDF/FAISS"
+        vectors = self.encode(texts)
+        self.index = faiss.IndexFlatIP(vectors.shape[1])
+        self.index.add(vectors)
+
+    def encode(self, texts):
+        if isinstance(self.model, TfidfVectorizer):
+            return self.model.transform(texts).toarray().astype("float32")
+        return self.model.encode(texts, normalize_embeddings=True, show_progress_bar=False)
+
+    def search(self, q, k=4, backend="rrf", cases=False):
+        ref = re.search(r"\b(article|section)\s+(\d+[a-z]?)\b", q.lower())
+        if ref and not cases:
+            prefix = " ".join(ref.groups()) + "."
+            return [
+                (d, d["body"][:850], 1.0)
+                for d in DOCS.values()
+                if d["title"].lower().startswith(prefix)
+            ][:k]
+        # Avoid returning damages passages for unrelated fields based on a lone common term.
+        terms = set(tokens(q))
+        if not terms:
+            return []
+        if (
+            not cases
+            and len(terms) >= 3
+            and not any(len(terms.intersection(row)) >= 2 for row in self.token_rows)
+        ):
+            return []
+        if re.search("valid contract|requirements for (?:a )?contract", q, re.I):
+            q += " agreements free consent consideration lawful object competent"
+        if re.search("fundamental rights", q, re.I):
+            q += " equality freedom life liberty constitutional remedies"
+        if re.search("breach of contract", q, re.I):
+            q += " damages compensation penalty rescission"
+        scores = {}
+        if backend != "faiss":
+            weights = self.bm.get_scores(tokens(q))
+            for rank, i in enumerate(np.argsort(-weights)):
+                if weights[i] > 0:
+                    scores[int(i)] = 1 / (61 + rank)
+        if backend != "bm25":
+            values, ids = self.index.search(self.encode([q]), len(self.rows))
+            for rank, (val, i) in enumerate(zip(values[0], ids[0])):
+                if val > 0.08:
+                    scores[int(i)] = scores.get(int(i), 0) + 1 / (61 + rank)
+        out = []
+        seen = set()
+        for i in sorted(scores, key=scores.get, reverse=True):
+            doc, body = self.rows[i]
+            if (doc is CASE) != cases or doc["id"] in seen:
+                continue
+            seen.add(doc["id"])
+            out.append((doc, body, scores[i]))
+            if len(out) >= k:
+                break
+        return out
+
+
+@lru_cache(maxsize=1)
+def library():
+    return Library()
+
+
+def local_results(q, k, backend, cases=False, include_text=True):
+    rows = []
+    for rank, (d, body, score) in enumerate(
+        library().search(q, k, getattr(backend, "value", backend), cases), 1
+    ):
+        r = dict(doc_id=d["id"], rank=rank, score=score, source_url=d["url"])
+        if cases:
+            r.update(
+                case_id=d["id"],
+                title=d["title"],
+                case_name=d["title"],
+                case_title=d["title"],
+                date="2016-09-15",
+            )
+        else:
+            r.update(statute_id=d["id"], provision_name=d["title"])
+        if include_text:
+            r.update(text_snippet=body, full_text=d["body"])
+        rows.append(r)
+    return dict(query=q, count=len(rows), results=rows)

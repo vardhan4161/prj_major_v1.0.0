@@ -17,6 +17,7 @@ interface WorkflowEvent {
 }
 
 interface AnalysisResult {
+  findings?: {number:number,page:number,start:number,end:number,text:string,obligations:string[],references:string[],candidate_titles:Record<string,string>,candidates:string[],issues:{status:string,topic:string,reason:string}[]}[]
   analysis_id: string;
   status: string;
   input_type: string;
@@ -53,7 +54,7 @@ interface AnalysisState {
 // Constants
 // ============================================================
 
-const API_BASE = 'http://127.0.0.1:8002/api';
+const API_BASE = import.meta.env.VITE_API_BASE || '/api';
 
 const STAGES = [
   { id: 'INPUT_RECEIVED', label: 'Input Received', icon: '📥' },
@@ -69,11 +70,7 @@ const STAGES = [
 const CONTRACT_STAGES = [
   { id: 'INPUT_RECEIVED', label: 'Document Received', icon: '📥' },
   { id: 'DOCUMENT_PROCESSING', label: 'Document Processing', icon: '📄' },
-  { id: 'CLAUSE_1_ANALYSIS', label: 'Clause 1 Analysis', icon: '📋' },
-  { id: 'CLAUSE_2_ANALYSIS', label: 'Clause 2 Analysis', icon: '📋' },
-  { id: 'CLAUSE_3_ANALYSIS', label: 'Clause 3 Analysis', icon: '📋' },
-  { id: 'CLAUSE_4_ANALYSIS', label: 'Clause 4 Analysis', icon: '📋' },
-  { id: 'CLAUSE_5_ANALYSIS', label: 'Clause 5 Analysis', icon: '📋' },
+  { id: 'CLAUSE_ANALYSIS', label: 'Review all clauses', icon: '📋' },
   { id: 'EVIDENCE_VERIFICATION', label: 'Evidence Verification', icon: '✅' },
   { id: 'LLM_GENERATION', label: 'LLM Generation', icon: '🧠' },
   { id: 'REPORT_GENERATION', label: 'Report Generation', icon: '📄' },
@@ -240,17 +237,18 @@ function FinalAnswer({ answer, evidence, verification }: {
           </span>
         )}
       </div>
-      <div className="answer-content" dangerouslySetInnerHTML={{ __html: answer.replace(/\n/g, '<br>') }} />
+      <div className="answer-content" style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{answer}</div>
 
       {evidence && evidence.length > 0 && (
         <details className="evidence-section">
           <summary>Retrieved Evidence ({evidence.length} items)</summary>
           <div className="evidence-list">
-            {evidence.slice(0, 10).map((ev, idx) => (
+            {evidence.map((ev, idx) => (
               <div key={idx} className="evidence-item">
                 <div className="evidence-source">
                   <strong>{ev.source_id || 'Unknown'}</strong> ({ev.type || 'unknown'})
                 </div>
+                {ev.url && <a href={ev.url} target="_blank" rel="noreferrer">Open source</a>}
                 {ev.snippet && <div className="evidence-snippet">{ev.snippet}</div>}
                 {ev.provision && <div className="evidence-provision">Provision: {ev.provision}</div>}
               </div>
@@ -279,7 +277,7 @@ function ToolTrace({ trace }: { trace: any[] }) {
           </tr>
         </thead>
         <tbody>
-          {trace.slice(0, 20).map((tc, idx) => (
+          {trace.map((tc, idx) => (
             <tr key={idx}>
               <td>{tc.tool_name || tc.tool || 'unknown'}</td>
               <td><span className={`status-${tc.status || 'unknown'}`}>{tc.status || 'unknown'}</span></td>
@@ -298,7 +296,26 @@ function ToolTrace({ trace }: { trace: any[] }) {
 // Main App Component
 // ============================================================
 
+const blankFacts={agreement:'',receipt:'',paid:'',parties:'',jurisdiction:'Unknown',guarantee:'unknown',confirmed:false}
 function App() {
+  const [reading,setReading]=useState<{title:string,body:string,url:string}|null>(null)
+  const [source,setSource]=useState('sample')
+  const [busy,setBusy]=useState(false)
+  const [problem,setProblem]=useState('')
+  const [provider,setProvider]=useState(false)
+  const [facts,setFacts]=useState(blankFacts)
+  const [inspection,setInspection]=useState<{clauses:number,dates:{date:string,context:string}[]}|null>(null)
+  function resetFacts(){setFacts(blankFacts);setInspection(null);setProblem('')}
+  function updateFact(k:string,value:string){setFacts({...facts,[k]:value,confirmed:false})}
+  async function inspectInput(){
+    setBusy(true);setProblem('')
+    try{
+      const res=await fetch(API_BASE+'/inspect-contract',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({input_type:'contract',input_data:contractInput})})
+      const data=await res.json()
+      if(!res.ok)throw Error(data.detail)
+      setInspection(data);updateFact('parties',data.parties)
+    }catch(err){setProblem(String(err))}finally{setBusy(false)}
+  }
   const [analyses, setAnalyses] = useState<Map<string, AnalysisState>>(new Map());
   const [activeAnalysisId, setActiveAnalysisId] = useState<string | null>(null);
   const [inputType, setInputType] = useState<InputType>('question');
@@ -340,7 +357,7 @@ function App() {
       return;
     }
 
-    const analysisId = `analysis_${Date.now()}`;
+    const analysisId = crypto.randomUUID();
     const newAnalysis: AnalysisState = {
       id: analysisId,
       inputType,
@@ -361,10 +378,10 @@ function App() {
       const res = await fetch(`${API_BASE}/analyze`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ input_type: inputType, input_data: inputData, rag_mode: ragMode }),
+        body: JSON.stringify({ input_type: inputType, input_data: inputData, rag_mode: ragMode, use_provider: provider, facts:inputType==='contract'?{...facts,agreement:facts.agreement||null,receipt:facts.receipt||null,paid:facts.paid||null}:{} }),
       });
 
-      if (!res.ok) throw new Error('Failed to start analysis');
+      if (!res.ok) throw new Error(JSON.stringify((await res.json()).detail));
 
       const data = await res.json();
       const actualId = data.analysis_id;
@@ -400,10 +417,6 @@ function App() {
 
     const es = new EventSource(`${API_BASE}/analyze/${analysisId}/events`);
     eventSourceRef.current = es;
-
-    es.onmessage = (event) => {
-      // Handle default messages
-    };
 
     // Listen for specific event types
     const eventTypes = [
@@ -501,7 +514,7 @@ function App() {
   };
 
   const activeAnalysis = activeAnalysisId ? analyses.get(activeAnalysisId) : null;
-  const stages = inputType === 'question' ? STAGES : CONTRACT_STAGES;
+  const stages = (activeAnalysis?.inputType ?? inputType) === 'question' ? STAGES : CONTRACT_STAGES;
 
   return (
     <div className="app">
@@ -528,7 +541,7 @@ function App() {
                   name="inputType"
                   value="question"
                   checked={inputType === 'question'}
-                  onChange={() => setInputType('question')}
+                  onChange={() => {setProvider(false); setInputType('question')}}
                 />
                 <span>🔍 Legal Question</span>
               </label>
@@ -538,7 +551,7 @@ function App() {
                   name="inputType"
                   value="contract"
                   checked={inputType === 'contract'}
-                  onChange={() => setInputType('contract')}
+                  onChange={() => {setProvider(false); setInputType('contract')}}
                 />
                 <span>📄 Contract Analysis</span>
               </label>
@@ -573,6 +586,7 @@ function App() {
 
           <div className="panel-section">
             <h2>Input</h2>
+            {inputType==='question' && <label><input type="checkbox" checked={provider} onChange={e=>setProvider(e.target.checked)}/> Use configured model provider (sends question and evidence externally)</label>}
             {inputType === 'question' ? (
               <textarea
                 value={questionInput}
@@ -582,43 +596,64 @@ function App() {
                 className="input-textarea"
               />
             ) : (
-              <div>
-                <label className="file-label">Contract Document</label>
-                <select
-                  value={contractInput}
-                  onChange={(e) => setContractInput(e.target.value)}
-                  className="input-select"
-                >
-                  <option value="sample_service_agreement.txt">Sample Service Agreement (Synthetic)</option>
-                  <option value="custom">Upload Custom Contract...</option>
-                </select>
-                {contractInput === 'custom' && (
-                  <input
-                    type="file"
-                    accept=".txt,.pdf,.docx"
-                    onChange={async (e) => {
-                      const file = e.target.files?.[0];
-                      if (file) {
-                        const formData = new FormData();
-                        formData.append('file', file);
-                        const res = await fetch(`${API_BASE}/upload-contract`, { method: 'POST', body: formData });
-                        const data = await res.json();
-                        if (data.content_preview) {
-                          setContractInput(data.content_preview);
-                        }
-                      }
-                    }}
-                    className="file-input"
-                  />
-                )}
-              </div>
+              <fieldset className="review-form" disabled={busy}>
+                <label>Contract
+                  <select className="input-select" value={source} onChange={e=>{
+                    setSource(e.target.value); setContractInput(e.target.value==='sample'?DEMO_CONTRACT:e.target.value==='example'?'Agreement between Buyer and Supplier.\nClause 1: The buyer’s rights expire after six months.\nClause 2: The client must pay each invoice within 45 days of receipt.':'')
+                    resetFacts()
+                  }}>
+                    <option value="sample">Sample service agreement</option>
+                    <option value="example">Expiry and payment example</option>
+                    <option value="custom">Upload or paste text</option>
+                  </select>
+                </label>
+                {source==='example' && <p>{contractInput}</p>}
+                {source==='custom' && <>
+                  <input aria-label="Upload contract" className="file-input" type="file" accept=".txt,.pdf,.docx" disabled={busy}
+                    onChange={async e=>{
+                      const file=e.target.files?.[0]; if(!file)return
+                      const form=new FormData();form.append('file',file)
+                      setBusy(true);resetFacts();setContractInput('')
+                      try{
+                        const res=await fetch(API_BASE+'/upload-contract',{method:'POST',body:form})
+                        const data=await res.json()
+                        if(!res.ok)throw Error(data.detail)
+                        setContractInput(data.content)
+                      }catch(err){setProblem(String(err))}finally{setBusy(false)}
+                    }}/>
+                  <textarea className="input-textarea" aria-label="Full contract text" rows={6} value={contractInput}
+                    placeholder="Paste full contract text" onChange={e=>{setContractInput(e.target.value);resetFacts()}}/>
+                </>}
+                <button className="input-select" type="button" disabled={busy||!contractInput.trim()} onClick={inspectInput}>Extract parties and dates</button>
+                {problem && <p role="alert">{problem}</p>}
+                {inspection && <>
+                  <strong>{inspection.clauses} clauses found</strong>
+                  <details><summary>Date suggestions ({inspection.dates.length})</summary>
+                    <small>Numeric dates use day/month/year. Check the surrounding text.</small>
+                    {inspection.dates.map((d,i)=><p key={i}><b>{d.date}</b> {d.context}</p>)}
+                  </details>
+                </>}
+                <label>Parties<input className="input-select" value={facts.parties} onChange={e=>updateFact('parties',e.target.value)}/></label>
+                <label>Governing jurisdiction<select className="input-select" value={facts.jurisdiction} onChange={e=>updateFact('jurisdiction',e.target.value)}>
+                  <option>Unknown</option><option>India</option><option>Other</option>
+                </select></label>
+                <label>Agreement type<select className="input-select" value={facts.guarantee} onChange={e=>updateFact('guarantee',e.target.value)}>
+                  <option value="unknown">Unconfirmed</option><option value="ordinary">Ordinary agreement</option><option value="bank">Institutional guarantee</option>
+                </select></label>
+                {(['agreement','receipt','paid'] as const).map((k,i)=><label key={k}>{['Agreement date','Invoice receipt date','Payment date'][i]}
+                  <input type="date" className="input-select" value={facts[k]} onChange={e=>updateFact(k,e.target.value)}/>
+                </label>)}
+                <label><input type="checkbox" checked={facts.confirmed} onChange={e=>setFacts({...facts,confirmed:e.target.checked})}/> I checked the facts above for this contract.</label>
+                <label><input type="checkbox" checked={provider} onChange={e=>setProvider(e.target.checked)}/> Ask the configured model to select exact passages. This sends each clause and candidate sources externally.</label>
+                <small>Leave uncertain facts blank. Historical coverage is limited to Section 28. Payment dates apply to one invoice.</small>
+              </fieldset>
             )}
           </div>
 
           <div className="panel-section">
             <button
               onClick={startAnalysis}
-              disabled={activeAnalysis?.status === 'running' || activeAnalysis?.status === 'starting'}
+              disabled={busy || activeAnalysis?.status === 'running' || activeAnalysis?.status === 'starting'}
               className="start-btn"
             >
               {activeAnalysis?.status === 'running' ? '🔄 Analysis Running...' :
@@ -658,8 +693,8 @@ function App() {
           {activeAnalysis ? (
             <div className="workflow-stages">
               {stages.map((stage, idx) => {
-                const event = activeAnalysis.events.find(e => e.stage === stage.id);
-                const status = event ? event.status : (idx === 0 && activeAnalysis.status !== 'idle' ? 'running' : 'pending');
+                const event = [...activeAnalysis.events].reverse().find(e => e.stage === stage.id);
+                const status = event ? event.status : activeAnalysis.status==='completed'?'skipped': (idx === 0 && activeAnalysis.status !== 'idle' ? 'running' : 'pending');
                 const isActive = status === 'running';
                 return (
                   <StageIndicator
@@ -694,13 +729,20 @@ function App() {
                 </div>
               </div>
 
-              <div className="results-tabs">
-                <button className="tab-btn active">Answer</button>
-                <button className="tab-btn">Evidence</button>
-                <button className="tab-btn">Verification</button>
-                <button className="tab-btn">Trace</button>
-              </div>
-
+              {activeAnalysis.result.error && <p role="alert">{activeAnalysis.result.error}</p>}
+              {activeAnalysis.result.findings?.map(r=><details key={r.number} className="finding">
+                <summary>Clause {r.number} · {r.issues.map(i=>i.status).join(', ')}</summary>
+                <p>Page {r.page}, offsets {r.start}–{r.end}</p>
+                {r.issues.map(i=><p key={i.topic}><b>{i.topic}</b> {i.reason}</p>)}
+                <p>{r.obligations.join(' ')}</p>
+                <p>{r.references.join(', ')}</p>
+                {r.candidates.map(id=><button key={id} onClick={async()=>{
+                  const res=await fetch(API_BASE+'/sources/'+id)
+                  if(res.ok){const doc=await res.json();setReading(doc)}
+                }}>{r.candidate_titles[id]}</button>)}
+                <details><summary>Original clause</summary><p>{r.text}</p></details>
+              </details>)}
+              {reading && <dialog open className="source-reader"><button onClick={()=>setReading(null)}>Close</button><h3>{reading.title}</h3><p>{reading.body}</p><a href={reading.url} target="_blank" rel="noreferrer">Source</a></dialog>}
               <div className="tab-content">
                 <FinalAnswer
                   answer={activeAnalysis.result.final_answer}

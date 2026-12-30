@@ -10,7 +10,6 @@ Expected source IDs based on actual corpus (statute_candidates_normalized.parque
 - Article 32 (Constitution): 981147
 - Section 73 ICA: 339747
 - Available ICA sections: 2, 17, 23, 25, 34, 70, 72, 73, 165, 180
-- Missing ICA sections: 10-16 (key for valid contract/free consent)
 """
 import pytest
 import sys
@@ -137,7 +136,7 @@ ICA_SECTION_72_ID = "1538044"
 ICA_SECTION_165_ID = "1867266"
 ICA_SECTION_180_ID = "893013"
 
-# Note: Sections 10-16 are NOT in corpus (missing)
+# The bundled statute collection contains sections 10–16 and 73–75.
 
 
 # Exact reference queries - target should be in top 3
@@ -181,39 +180,28 @@ NATURAL_LANGUAGE_TESTS = [
         query="What are requirements for valid contract under Indian law?",
         expected_ids=[
             ICA_SECTION_2_ID,      # Section 2 - definitions
-            # Note: Sections 10-16 are MISSING from corpus
+            "447653", "1463968", "1728676",
             ICA_SECTION_23_ID,     # Section 23 - lawful object
             ICA_SECTION_25_ID,     # Section 25 - agreements without consideration
         ],
         expected_in_top_k=10,
-        description="Natural language valid contract query - should retrieve Contract Act sections 2, 10-16, 23, 25 (10-16 missing from corpus)",
-        xfail=True,
-        xfail_reason="Query expands to Sections 10-16 which are missing from corpus; current BM25/FAISS index doesn't include statute names in indexed text",
+        description="Natural language valid contract query - should retrieve Contract Act sections 2, 10-16, 23, 25",
+        xfail=False,
     ),
     RetrievalTestCase(
         name="free_consent_query",
         query="What is free consent under Indian Contract Act?",
-        expected_ids=[
-            ICA_SECTION_17_ID,     # Section 17 - fraud (closest available)
-            ICA_SECTION_23_ID,     # Section 23 - lawful object
-            ICA_SECTION_25_ID,     # Section 25 - no consideration
-            SECTION_73_ID,         # Section 73 - damages (related)
-        ],
+        expected_ids=["1463968", "1728676", "894399", "568692", ICA_SECTION_17_ID],
         expected_in_top_k=10,
-        description="Free consent query - should retrieve Sections 13, 14, 15, 16, 17, 19, 20, 21 (13-16, 19-21 missing; only 17 available)",
-        xfail=True,
-        xfail_reason="Query expands to Sections 13-16, 19-21 which are missing from corpus; current BM25/FAISS index doesn't include statute names in indexed text",
+        description="Free consent query - should retrieve Sections 13, 14, 15, 16, 17",
+        xfail=False,
     ),
     RetrievalTestCase(
         name="breach_of_contract_remedies",
         query="Remedies for breach of contract",
-        expected_ids=[
-            SECTION_73_ID,         # Section 73 - damages
-            ICA_SECTION_70_ID,     # Section 70 - quasi contract (related)
-            ICA_SECTION_72_ID,     # Section 72 - money paid by mistake (related)
-        ],
+        expected_ids=[SECTION_73_ID, "1941714", "419408"],
         expected_in_top_k=10,
-        description="Breach of contract remedies - should retrieve Sections 73, 74, 75 (74, 75 missing; only 73 available)",
+        description="Breach of contract remedies - should retrieve Sections 73, 74, 75",
         xfail=False,
     ),
 ]

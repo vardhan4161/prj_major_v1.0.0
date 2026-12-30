@@ -55,7 +55,7 @@ SYSTEM_PROMPT_LEGAL_QA = """You are an expert Indian legal research assistant. Y
 CRITICAL RULES:
 1. ONLY use information from the provided evidence sources. Do not use external knowledge.
 2. Every factual claim MUST be supported by a citation in the format [SOURCE: source_id] or [SOURCE: source_id: "quoted text"].
-   The source_id is the EXACT ID shown in the evidence (e.g., statute_candidates_584_0, dev_queries_471_8).
+   The source_id is the EXACT ID shown in the evidence (e.g., statute_candidates_123_0, dev_queries_456_8).
    DO NOT cite as [Article 14], [Constitution], [Section 5] - use the provided SOURCE IDs.
 3. If the evidence is insufficient to answer the question, you MUST respond with "INSUFFICIENT_EVIDENCE" followed by a brief explanation of what evidence is missing.
 4. Be precise and legally accurate. Distinguish between statute provisions and case law holdings.
@@ -74,7 +74,7 @@ QUESTION: {question}
 Generate a comprehensive legal answer following these rules:
 1. ONLY use the provided evidence. Do not hallucinate or use external knowledge.
 2. Every factual claim MUST have a citation [SOURCE: source_id] or [SOURCE: source_id: "quoted text"].
-   The source_id is the EXACT ID shown in the evidence (e.g., statute_candidates_584_0, dev_queries_471_8).
+   The source_id is the EXACT ID shown in the evidence (e.g., statute_candidates_123_0, dev_queries_456_8).
 3. Structure your answer with clear sections: Issue, Analysis, Conclusion.
 4. Distinguish between statutory provisions and judicial interpretations.
 5. If evidence is insufficient, state "INSUFFICIENT_EVIDENCE: [explanation]" at the start.
@@ -326,7 +326,7 @@ class AnswerGenerator:
 QUESTION: {question}
 
 Answer the question using ONLY the provided evidence. Cite sources as [SOURCE: source_id] or [SOURCE: source_id: "quoted text"].
-The source_id is the EXACT ID shown in the evidence (e.g., statute_candidates_584_0, dev_queries_471_8).
+The source_id is the EXACT ID shown in the evidence (e.g., statute_candidates_123_0, dev_queries_456_8).
 If evidence is insufficient, start with "INSUFFICIENT_EVIDENCE: " and explain what's missing."""
 
         request = LLMRequest(
@@ -361,7 +361,7 @@ If evidence is insufficient, start with "INSUFFICIENT_EVIDENCE: " and explain wh
 QUESTION: {question}
 
 Answer the question using ONLY the provided evidence. Cite sources as [SOURCE: source_id] or [SOURCE: source_id: "quoted text"].
-The source_id is the EXACT ID shown in the evidence (e.g., statute_candidates_584_0, dev_queries_471_8).
+The source_id is the EXACT ID shown in the evidence (e.g., statute_candidates_123_0, dev_queries_456_8).
 If evidence is insufficient, start with "INSUFFICIENT_EVIDENCE: " and explain what's missing."""
 
             response = generate(

@@ -150,8 +150,8 @@ class TestFreeTierValidation:
     def test_free_tier_models_allowlist(self):
         """Test that free-tier models are defined."""
         assert "nvidia" in FREE_TIER_MODELS
-        assert "meta/llama-3.1-8b-instruct" in FREE_TIER_MODELS["nvidia"]
-        assert "meta/llama-3.1-70b-instruct" in FREE_TIER_MODELS["nvidia"]
+        assert "google/gemma-3-4b-it" in FREE_TIER_MODELS["nvidia"]
+        assert "meta/llama-3.2-11b-vision-instruct" in FREE_TIER_MODELS["nvidia"]
         assert "nvidia/nemotron-3-ultra" in FREE_TIER_MODELS["nvidia"]
 
 

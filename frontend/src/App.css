@@ -1039,4 +1039,11 @@ body {
 ::selection {
   background: rgba(44, 95, 138, 0.2);
   color: var(--color-text);
-}
+}.review-form {display:grid;gap:14px;border:0;min-width:0;padding:0}
+.review-form label,.review-form small {font-size:14px;line-height:1.45}
+.review-form .input-select {display:block;width:100%;margin-top:5px}
+.review-form button,.finding button,.source-reader button {cursor:pointer;color:white;background:#1e3a5f;border:0;border-radius:6px;padding:9px;margin:4px}
+.finding {padding:12px 18px;line-height:1.55;border-bottom:1px solid #dce2eb;overflow-wrap:anywhere}
+.finding summary {cursor:pointer;color:#1e3a5f;font-weight:600}
+.finding p,.source-reader p {white-space:pre-wrap;margin:10px 0}
+.source-reader {position:fixed;inset:8vh auto auto 10vw;width:80vw;max-height:80vh;overflow:auto;border:1px solid #ccd5df;border-radius:10px;padding:28px;box-shadow:0 0 0 100vmax #142b4566;z-index:20;line-height:1.6}

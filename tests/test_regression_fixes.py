@@ -16,32 +16,6 @@ from unittest.mock import Mock, patch, MagicMock
 # Add src to path
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
 
-# Mock the LLM provider to avoid configuration issues
-from unittest.mock import MagicMock
-
-# Create a mock provider before importing modules that need it
-mock_llm_provider = MagicMock()
-mock_llm_provider.generate.return_value = MagicMock(
-    success=True,
-    content="Test answer",
-    tokens_used=100,
-    metadata={"prompt_tokens": 50, "completion_tokens": 50, "reasoning_tokens": 0},
-    latency_ms=100,
-    provider="mock",
-    model="mock"
-)
-
-# Patch get_default_provider before importing
-import indian_legal_rag.llm.provider as provider_module
-original_get_default = provider_module.get_default_provider
-provider_module.get_default_provider = lambda: mock_llm_provider
-
-# Also patch LegalTools to avoid loading indices
-import indian_legal_rag.tools as tools_module
-original_legal_tools = tools_module.LegalTools
-tools_module.LegalTools = MagicMock()
-
-# Now import the modules under test
 from indian_legal_rag.agent.orchestrator import LegalAgentOrchestrator, OrchestratorConfig, OrchestratorState
 from indian_legal_rag.agent.evidence_policy import (
     extract_citations_from_answer,

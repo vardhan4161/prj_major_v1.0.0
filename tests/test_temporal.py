@@ -1,0 +1,219 @@
+from io import BytesIO
+from pathlib import Path
+from docx import Document
+from pypdf import PdfReader
+from reportlab.pdfgen.canvas import Canvas
+from fastapi.testclient import TestClient
+import pytest
+from api import main
+from indian_legal_rag.review import (
+    Facts,
+    inspect_contract,
+    clauses,
+    review,
+    timeline,
+    restraint,
+    payment,
+    VERSIONS,
+)
+from indian_legal_rag.agent.evidence_policy import format_citations_for_verification
+from indian_legal_rag.tools import ToolResult
+
+SAMPLE = Path("data/demo/sample_service_agreement.txt").read_text()
+TERM = "The customer's rights expire after six months."
+INVOICE = "The client must pay each invoice within 45 days of receipt of invoice."
+
+
+def facts(**kw):
+    return Facts(
+        **dict(
+            dict(
+                agreement="1997-01-08",
+                jurisdiction="India",
+                parties="A and B",
+                guarantee="ordinary",
+                confirmed=True,
+            ),
+            **kw,
+        )
+    )
+
+
+@pytest.mark.parametrize(
+    "day,index", [("1997-01-07", 0), ("1997-01-08", 1), ("2013-01-17", 1), ("2013-01-18", 2)]
+)
+def test_time(day, index):
+    v, _ = timeline(facts(agreement=day))
+    assert v == VERSIONS[index]
+
+
+def test_review():
+    assert not timeline(facts(confirmed=False))[0]
+    assert not timeline(facts(agreement=None))[0]
+    assert not timeline(facts(jurisdiction="Other"))[0]
+    assert not timeline(facts(), versions=VERSIONS * 2)[0]
+    assert restraint(TERM, facts())[0] == "Potential conflict"
+    assert restraint(TERM + " except in arbitration", facts())[0] == "Review"
+    assert restraint(TERM, facts(agreement="2014-01-01", guarantee="bank"))[0] == "Review"
+    assert payment(INVOICE, facts(receipt="2024-02-01", paid="2024-03-17"))[0] == "Within deadline"
+    assert payment(INVOICE, facts(receipt="2024-02-01", paid="2024-03-18"))[0] == "After deadline"
+    assert payment(INVOICE, facts())[0] == "Review"
+
+
+def test_no_truncation():
+    pieces = list(clauses(SAMPLE))
+    assert len(pieces) == 11
+    assert SAMPLE[pieces[0]["start"] :] == "".join(x["text"] for x in pieces)
+    parsed = inspect_contract(SAMPLE)
+    assert "TechNova" in parsed["parties"] and parsed["dates"][0]["date"] == "2025-01-01"
+    assert review("A " * 500 + TERM, facts())[0]["issues"][0]["version"] == VERSIONS[1]
+    assert len(list(clauses("1. First\n2. Second"))) == 2
+
+
+def test_repeated_citation():
+    rows = [ToolResult(True, dict(results=[dict(statute_id="12"), dict(statute_id="13")]))]
+    out = format_citations_for_verification(
+        rows, "q", "A [SOURCE: 12]. B [SOURCE: 12]. C [SOURCE: 77]."
+    )
+    assert [c["lookup_id"] for c in out] == ["12", "12", ""]
+
+
+@pytest.fixture
+def client(tmp_path, monkeypatch):
+    monkeypatch.setattr(main, "REPORTS_DIR", tmp_path)
+    with TestClient(main.app) as c:
+        yield c
+    main.analyses.clear()
+
+
+def test_upload(client):
+    def upload(name, b):
+        return client.post("/api/upload-contract", files={"file": (name, b)})
+
+    assert upload("a.TXT", SAMPLE.encode()).json()["content"] == SAMPLE
+    stream = BytesIO()
+    doc = Document()
+    doc.add_paragraph(TERM)
+    doc.add_table(rows=1, cols=1).cell(0, 0).text = INVOICE
+    doc.save(stream)
+    assert upload("a.docx", stream.getvalue()).json()["content"] == TERM + "\n" + INVOICE
+    stream = BytesIO()
+    pdf = Canvas(stream)
+    pdf.drawString(40, 710, TERM)
+    pdf.save()
+    assert TERM in upload("a.pdf", stream.getvalue()).json()["content"]
+    assert upload("a.pdf", b"bad").status_code == 422
+
+
+@pytest.mark.parametrize(
+    "kind,body", [("contract", SAMPLE), ("contract", TERM), ("question", "Article 14")]
+)
+def test_end_to_end(client, kind, body):
+    payload = dict(input_type=kind, input_data=body, facts=facts().model_dump(mode="json"))
+    res = client.post("/api/analyze", json=payload)
+    base = "/api/analyze/" + res.json()["analysis_id"]
+    data = client.get(base + "/result").json()
+    assert data["status"] == "completed", data["error"]
+    assert "final_answer" in client.get(base + "/events").text
+    if body == TERM:
+        assert data["verification_result"]["verified_count"] == 1
+    if body == SAMPLE:
+        assert len(data["findings"]) == 11
+    if kind == "question":
+        assert "367586" in data["final_answer"]
+    assert (
+        len(PdfReader(BytesIO(client.get("/api/reports/" + data["pdf_report"]).content)).pages) > 0
+    )
+    assert client.get("/api/reports/" + data["txt_report"]).text == data["final_answer"]
+
+
+def test_slide_payment_example():
+    term = "The client must pay each invoice within 45 days of receipt."
+    assert payment(term, facts(receipt="2025-01-01", paid="2025-02-16"))[0] == "After deadline"
+
+
+def test_full_workflow(client):
+    payload = dict(
+        input_type="contract",
+        input_data="Agreement between Buyer and Supplier.\nClause 1: The buyer’s rights expire after six months.\nClause 2: The client must pay each invoice within 45 days of receipt.",
+    )
+    result = client.post("/api/inspect-contract", json=payload).json()
+    assert result["parties"] == "Buyer and Supplier" and result["clauses"] == 2
+    assert client.get("/api/sources/1224074").json()["body"].startswith("Every agreement")
+    assert client.get("/api/sources/unknown").status_code == 404
+    assert client.post("/api/analyze", json=dict(payload, input_data=" ")).status_code == 422
+
+
+@pytest.mark.parametrize("mode", ["standard", "agentic"])
+def test_optional_provider(client, monkeypatch, mode):
+    from indian_legal_rag.llm.provider import LLMResponse
+    from unittest.mock import Mock
+
+    provider = Mock()
+    provider.generate.return_value = LLMResponse(
+        content="The State shall not deny to any person equality before the law [SOURCE: 367586].",
+        provider="test",
+        model="fixture",
+    )
+    monkeypatch.setattr("indian_legal_rag.llm.provider.get_default_provider", lambda: provider)
+    result = client.post(
+        "/api/analyze",
+        json=dict(
+            input_type="question",
+            input_data="What does Article 14 say?",
+            rag_mode=mode,
+            use_provider=True,
+        ),
+    ).json()
+    data = client.get("/api/analyze/" + result["analysis_id"] + "/result").json()
+    assert data["status"] == "completed" and provider.generate.called, data["final_answer"]
+    assert data["verification_result"]["total_count"] == 1
+
+
+def test_pilot():
+    import json
+    from scripts.evaluate_temporal import evaluate
+
+    results = list(evaluate(json.loads(Path("data/legal/evaluation.json").read_text())))
+    assert len(results) == 20
+    dated = [item for item in results if item["method"] == "dated"]
+    assert all(
+        t["expected"] == t["predicted"] and t["expected_status"] == t["status"] for t in dated
+    )
+    assert sum(t["supported"] for t in dated) == 7
+
+
+def test_scanned_pdf(client):
+    import shutil
+
+    if not shutil.which("tesseract"):
+        pytest.skip("optional local OCR unavailable")
+    from PIL import Image, ImageDraw, ImageFont
+
+    im = Image.new("RGB", (1100, 260), "white")
+    draw = ImageDraw.Draw(im)
+    draw.text((70, 70), "Contract payment due", font=ImageFont.load_default(size=62), fill="black")
+    buf = BytesIO()
+    im.save(buf, format="PDF")
+    res = client.post("/api/upload-contract", files={"file": ("scan.pdf", buf.getvalue())})
+    assert "payment" in res.json()["content"].lower()
+
+
+def test_model_quotes_cannot_override_source():
+    from indian_legal_rag.review import select_passages
+    from indian_legal_rag.library import DOCS
+    from unittest.mock import Mock
+    import json
+
+    provider = Mock()
+    quote = DOCS["367586"]["body"]
+    provider.generate.return_value.content = json.dumps(
+        [
+            dict(id="367586", quote=quote),
+            dict(id="367586", quote="An unsupported conclusion about this agreement."),
+            dict(id="999", quote=quote),
+        ]
+    )
+    assert select_passages(dict(candidates=["367586"], issues=[], text=TERM), provider) == [
+        dict(id="367586", quote=quote)
+    ]

@@ -265,7 +265,7 @@ class LegalAgentOrchestrator:
             state.termination_reason = f"error: {str(e)}"
 
             # Return error answer
-            from ..generation import AnswerStatus
+            from ..generation import AnswerStatus, GeneratedAnswer
             return GeneratedAnswer(
                 question=question,
                 answer=f"ERROR: Orchestrator failed - {str(e)}",
@@ -515,7 +515,7 @@ class LegalAgentOrchestrator:
                             if article_str.isdigit():
                                 found_articles.add(int(article_str))
                 elif hasattr(ev, 'data') and ev.data and "full_text" in ev.data:
-                    provision_name = ev.data.get("provision_name", "")
+                    provision_name = ev.data.get("provision_name") or ev.data.get("full_text", "")[:100]
                     article_match = re.search(r'Article\s+(\d+[A-Z]?)', provision_name, re.IGNORECASE)
                     if article_match:
                         article_str = article_match.group(1)
@@ -552,7 +552,7 @@ class LegalAgentOrchestrator:
                             if article_str.isdigit():
                                 found_articles.add(int(article_str))
                 elif hasattr(ev, 'data') and ev.data and "full_text" in ev.data:
-                    provision_name = ev.data.get("provision_name", "")
+                    provision_name = ev.data.get("provision_name") or ev.data.get("full_text", "")[:100]
                     article_match = re.search(r'Article\s+(\d+[A-Z]?)', provision_name, re.IGNORECASE)
                     if article_match:
                         article_str = article_match.group(1)
@@ -766,7 +766,7 @@ class LegalAgentOrchestrator:
                 if "full_text" in ev.data:
                     full_doc_count += 1
                     # Extract article numbers from provision_name (e.g., "Article 14 of The Constitution...")
-                    provision_name = ev.data.get("provision_name", "")
+                    provision_name = ev.data.get("provision_name") or ev.data.get("full_text", "")[:100]
                     article_match = re.search(r'Article\s+(\d+[A-Z]?)', provision_name, re.IGNORECASE)
                     if article_match:
                         covered_articles.add(article_match.group(1))
@@ -811,7 +811,7 @@ class LegalAgentOrchestrator:
             covered_key_from_full_docs = set()
             for ev in state.evidence:
                 if hasattr(ev, 'data') and ev.data and "full_text" in ev.data:
-                    provision_name = ev.data.get("provision_name", "")
+                    provision_name = ev.data.get("provision_name") or ev.data.get("full_text", "")[:100]
                     article_match = re.search(r'Article\s+(\d+[A-Z]?)', provision_name, re.IGNORECASE)
                     if article_match and article_match.group(1) in key_articles:
                         covered_key_from_full_docs.add(article_match.group(1))
@@ -834,7 +834,7 @@ class LegalAgentOrchestrator:
             covered_key_from_full_docs = set()
             for ev in state.evidence:
                 if hasattr(ev, 'data') and ev.data and "full_text" in ev.data:
-                    provision_name = ev.data.get("provision_name", "")
+                    provision_name = ev.data.get("provision_name") or ev.data.get("full_text", "")[:100]
                     article_match = re.search(r'Article\s+(\d+[A-Z]?)', provision_name, re.IGNORECASE)
                     if article_match and article_match.group(1) in key_articles:
                         covered_key_from_full_docs.add(article_match.group(1))
