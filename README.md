@@ -1,6 +1,6 @@
 # LexIndia AI
 
-[IPC sections and constitutional articles](docs/STATUTES.md)
+[Legal catalogs, sample questions and source credits](docs/STATUTES.md)
 
 [Contract review setup, demonstration, source licenses and pilot results](docs/PRC3.md)
 

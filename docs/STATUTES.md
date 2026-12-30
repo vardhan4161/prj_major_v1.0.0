@@ -20,3 +20,30 @@ Run `python scripts/build_law_catalog.py SNAPSHOT_DIR` from the repository root 
 - [Government of India Constitution](https://cdnbbsr.s3waas.gov.in/s380537a945c7aaa788ccfcdf1b99b5d8f/uploads/2024/07/20240716890312078.pdf) converted with `pdftotext -layout constitution.pdf cot`.
 
 Run `python -m pytest tests/test_statutes.py` with the project installed. This checks number coverage, retrieval of every stored identifier and indexed label, selected known passages and error handling. It cannot independently certify every transcription or detect every missing subclause.
+
+## Expanded central Acts
+
+The picker lists 2,376 entries across ten instruments. The counts include lettered provisions and repeal markers. They do not measure the number of enforceable sections.
+
+| Input prefix | Act | Entries | Example |
+|---|---|---:|---|
+| MVA | Motor Vehicles Act 1988 | 257 | MVA 4(1) |
+| BNS | Bharatiya Nyaya Sanhita 2023 | 358 | BNS 303(2) |
+| ITA | Information Technology Act 2000 | 125 | IT Act 66C |
+| CPA | Consumer Protection Act 2019 | 107 | CPA 2(5)(ii) |
+| HMA | Hindu Marriage Act 1955 | 37 | HMA 5(iii) |
+| POCSO | Protection of Children from Sexual Offences Act 2012 | 47 | POCSO 2(1)(d) |
+| REG | Registration Act 1908 | 96 | REG 17(1)(b) |
+| ICA | Indian Contract Act 1872 | 268 | ICA 11 |
+
+Use an explicit Act for numbered questions. A bare section number still uses the original IPC and Contract Act lookup. For criminal matters, specify the incident date and the Act. Some undated theft scenarios retain the historical IPC demonstration. Use BNS explicitly for a BNS lookup. Check commencement, territorial amendments, exceptions and court decisions. The local collection does not include every rule or schedule. Source extraction can split words, retain footnotes or misidentify nested labels. Use the full section and confirm against [India Code](https://www.indiacode.nic.in/) before relying on a passage.
+
+### Sources and reuse
+
+The additional catalogs adapt [Indian Legal: Central Acts Corpus](https://huggingface.co/datasets/GSMS-B/indian-legal-central-acts-corpus/tree/b0c93d5853ab11d4370a57a66d4697388a2d4475/data/acts) by Ganasyam Mani Sankar Bugatha (GSMS-B), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See the [dataset card](https://huggingface.co/datasets/GSMS-B/indian-legal-central-acts-corpus) for underlying India Code and other source credits. The snapshots retain section numbers, titles and bodies, normalize spacing, and add omission flags. To rebuild, download the eight original JSON files listed in scripts/import_acts.py to one folder and run `python scripts/import_acts.py FOLDER`. The existing 98 ICA records retain their original sources and IDs. The app infers clause offsets at load time.
+
+### Try it locally
+
+Select **Try a sample question** and **Start Analysis**. [Examples and expected provisions](../frontend/src/examples.json) are tested through the API by tests/test_extended_acts.py. The age examples distinguish meeting a minimum age from holding a licence. The private-car rule does not decide transport eligibility.
+
+Topic rules identify selected everyday scenarios. Agentic mode looks up related provisions separately. Local checks match quoted text and URLs to stored records. They do not validate legal conclusions. Explanations for the selected topics are written in advance. With provider opt-in, the model can select an additional excerpt for those topics. Only verbatim selections pass. Other provider questions can follow the existing generation pipeline. Exact references and topic rules precede general search. MiniLM is optional for open-ended retrieval. No external API key is required for the menu examples.

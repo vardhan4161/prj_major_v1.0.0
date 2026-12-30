@@ -5,17 +5,18 @@ import os
 import re
 from functools import lru_cache
 from pathlib import Path
-from .citations import SOURCES,lookup,scope
+from .citations import SOURCES, lookup, scope
+from .topics import identify
 import numpy as np
 import faiss
 from rank_bm25 import BM25Okapi
 from sklearn.feature_extraction.text import TfidfVectorizer, ENGLISH_STOP_WORDS
 
 ROOT = Path(__file__).resolve().parents[2] / "data/legal"
-DOCS = {r["id"]: r for r in json.loads((ROOT / "provisions.json").read_text())}
+DOCS = {r["id"]: r for r in json.loads((ROOT / "provisions.json").read_text(encoding="utf-8"))}
 DOCS.update(SOURCES)
 CASE = DOCS["SCR-2016-11-700"]
-VERSIONS = json.loads((ROOT / "versions.json").read_text())
+VERSIONS = json.loads((ROOT / "versions.json").read_text(encoding="utf-8"))
 
 
 def theft_references(query):
@@ -25,12 +26,16 @@ def theft_references(query):
     if re.search(
         r"\b(identity|credentials|passwords?|data|copyright|electricity|robbery|robbed|extortion|dacoity|"
         r"receiving|buying|bought|possession of stolen|dwelling|servant|clerk|"
-        r"employee|preparation|violence|force|threatened|burglary|house|kidnapping|child|photographs?|death|hurt)\b", text
+        r"employee|preparation|violence|force|threatened|burglary|house|kidnapping|child|photographs?|death|hurt)\b",
+        text,
     ):
         return ()
     if not (
         re.search(r"\b(theft|steal|stealing|stole|stolen|pickpocketed)\b", text)
-        or re.search(r"\b(took|taken|taking|removed)\b.{0,90}\bwithout (?:\w+ ){0,2}(permission|consent)\b", text)
+        or re.search(
+            r"\b(took|taken|taking|removed)\b.{0,90}\bwithout (?:\w+ ){0,2}(permission|consent)\b",
+            text,
+        )
     ):
         return ()
     if re.search(r"\b(punishment|penalty|sentence|imprisonment|jail)\b", text):
@@ -60,7 +65,7 @@ class Library:
             self.method = "MiniLM/FAISS"
         else:
             self.model = TfidfVectorizer(
-                stop_words="english", ngram_range=(1, 2), max_features=7000
+                dtype=np.float32, stop_words="english", ngram_range=(1, 2), max_features=7000
             ).fit(texts)
             self.method = "TF-IDF/FAISS"
         vectors = self.encode(texts)
@@ -73,11 +78,16 @@ class Library:
         return self.model.encode(texts, normalize_embeddings=True, show_progress_bar=False)
 
     def search(self, q, k=4, backend="rrf", cases=False):
-        if not cases and (result:=lookup(q)) is not None:
-            return [(h.source,"\n".join(h.passages),1.0) for h in result[0]][:k]
+        if not cases and (result := lookup(q)) is not None:
+            return [(h.source, "\n".join(h.passages), 1.0) for h in result[0]][:k]
+        topic = None if cases else identify(q)
+        if topic:
+            return [
+                (doc, doc["body"], 1 / (61 + rank)) for rank, doc in enumerate(topic.sources()[:k])
+            ]
         instrument = scope(q)
-        if not instrument and re.search(r"\b(contracts?|consent under|contractual)\b",q,re.I):
-            instrument="ICA"
+        if not instrument and re.search(r"\b(contracts?|consent under|contractual)\b", q, re.I):
+            instrument = "ICA"
         if not cases and instrument in (None, "IPC"):
             sections = theft_references(q)
             if sections:
@@ -114,7 +124,7 @@ class Library:
         seen = set()
         for i in sorted(scores, key=scores.get, reverse=True):
             doc, body = self.rows[i]
-            if not cases and (doc.get("omitted") or (instrument and doc.get("code")!=instrument)):
+            if not cases and (doc.get("omitted") or (instrument and doc.get("code") != instrument)):
                 continue
             if (doc is CASE) != cases or doc["id"] in seen:
                 continue
@@ -131,16 +141,25 @@ def library():
 
 
 def local_results(q, k, backend, cases=False, include_text=True):
-    exact=None if cases else lookup(q)
+    exact = None if cases else lookup(q)
     if exact is not None:
-        hits,errors=exact
-        results=[]
-        for rank,h in enumerate(hits[:k],1):
-            d=h.source
-            row=dict(doc_id=d["id"],statute_id=d["id"],provision_name=h.label,source_url=d["url"],rank=rank,score=1.0,exact_match=True)
-            if include_text:row.update(text_snippet="\n".join(h.passages),full_text=d["body"])
+        hits, errors = exact
+        results = []
+        for rank, h in enumerate(hits[:k], 1):
+            d = h.source
+            row = dict(
+                doc_id=d["id"],
+                statute_id=d["id"],
+                provision_name=h.label,
+                source_url=d["url"],
+                rank=rank,
+                score=1.0,
+                exact_match=True,
+            )
+            if include_text:
+                row.update(text_snippet="\n".join(h.passages), full_text=d["body"])
             results.append(row)
-        return dict(query=q,count=len(results),results=results,errors=errors)
+        return dict(query=q, count=len(results), results=results, errors=errors)
     rows = []
     for rank, (d, body, score) in enumerate(
         library().search(q, k, getattr(backend, "value", backend), cases), 1

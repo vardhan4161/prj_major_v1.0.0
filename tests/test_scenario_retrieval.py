@@ -18,7 +18,7 @@ from indian_legal_rag.review import review
         ("A stranger took my wallet without my consent", ["ipc-378", "ipc-379"]),
         ("What is punishment for theft?", ["ipc-379", "ipc-378"]),
         ("IPC 380 theft", ["ipc-380"]),
-        ("BNS theft", []),
+        ("BNS theft", ["bns-303"]),
     ],
 )
 def test_local_answer(query, expected):

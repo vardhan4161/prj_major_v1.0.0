@@ -1,6 +1,6 @@
 # LexIndia AI contract review
 
-[Statute coverage, lookup examples and source editions](STATUTES.md)
+[Statute coverage, sample questions and source editions](STATUTES.md)
 
 ## Run from the repository root
 
@@ -78,3 +78,7 @@ The judgment comes from the [Indian Supreme Court Judgments project](https://git
 | Evaluation | [pytest](https://github.com/pytest-dev/pytest) MIT. The paired evaluator and benchmark are project code. |
 
 These are library integrations and data sources. The project does not vendor third-party application code. The test updates remove a global mock that masked real search, refresh obsolete model allowlist examples, activate previously skipped retrieval cases and use provision IDs present in the bundled text.
+
+## Windows restart
+
+From the checked-out project root with requirements already installed in .venv, stop the existing Vite and API processes with Ctrl+C. Run `run-local.cmd` in Command Prompt. It starts the API in UTF-8 mode and waits for its health endpoint before opening Vite. Use `run-local.cmd semantic` to download MiniLM from Hugging Face and enable local embeddings. The first general search builds the index in memory and can take several minutes on CPU. The sample topics and exact citations work without that model.

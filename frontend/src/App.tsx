@@ -1,3 +1,4 @@
+import examples from './examples.json'
 import { useState, useEffect, useRef } from 'react';
 import './App.css';
 
@@ -305,7 +306,7 @@ function LawPicker({choose}:{choose:(q:string)=>void}) {
   const [entry,setEntry]=useState('')
   const [parts,setParts]=useState<string[]>([])
   const [part,setPart]=useState('')
-  const prefix=book==='COI'?'Article ':'IPC '
+  const prefix=book==='COI'?'Article ':book+' '
   useEffect(()=>{
     const abort=new AbortController()
     fetch(API_BASE+'/laws/'+book,{signal:abort.signal})
@@ -327,7 +328,7 @@ function LawPicker({choose}:{choose:(q:string)=>void}) {
     <summary>Browse sections and articles</summary>
     <label>Law<select className="input-select" value={book} onChange={e=>{
       setBook(e.target.value);setEntries([]);setNotice('');setEntry('');setPart('');setParts([])
-    }}><option value="IPC">Indian Penal Code</option><option value="COI">Constitution of India</option></select></label>
+    }}><option value="IPC">Indian Penal Code</option><option value="COI">Constitution of India</option><option value="MVA">Motor Vehicles Act</option><option value="BNS">Bharatiya Nyaya Sanhita</option><option value="ITA">Information Technology Act</option><option value="CPA">Consumer Protection Act</option><option value="HMA">Hindu Marriage Act</option><option value="POCSO">POCSO Act</option><option value="REG">Registration Act</option><option value="ICA">Indian Contract Act</option></select></label>
     <small>{notice}</small>
     <label>Provision<select className="input-select" value={entry} onChange={e=>{
       const d=entries.find(x=>x.id===e.target.value)
@@ -426,7 +427,10 @@ function App() {
         body: JSON.stringify({ input_type: inputType, input_data: inputData, rag_mode: ragMode, use_provider: provider, facts:inputType==='contract'?{...facts,agreement:facts.agreement||null,receipt:facts.receipt||null,paid:facts.paid||null}:{} }),
       });
 
-      if (!res.ok) throw new Error(JSON.stringify((await res.json()).detail));
+      if (!res.ok) {
+        const info = await res.json().catch(() => null)
+        throw new Error(info?.detail ? JSON.stringify(info.detail) : 'No response from the API. Check the backend on port 8001.')
+      }
 
       const data = await res.json();
       const actualId = data.analysis_id;
@@ -632,6 +636,15 @@ function App() {
           <div className="panel-section">
             <h2>Input</h2>
             {inputType==='question' && <LawPicker choose={q=>{setQuestionInput(q);setProvider(false)}}/>}
+            {inputType==='question' && <label className="law-picker">Try a sample question
+              <select className="input-select" value="" disabled={busy} onChange={e=>{
+                setQuestionInput(e.target.value)
+                setProvider(false)
+              }}>
+                <option value="">Choose an example</option>
+                {examples.map(([question])=><option key={question} value={question}>{question}</option>)}
+              </select>
+            </label>}
             {inputType==='question' && <label><input type="checkbox" checked={provider} onChange={e=>setProvider(e.target.checked)}/> Use configured model provider (sends question and evidence externally)</label>}
             {inputType === 'question' ? (
               <textarea

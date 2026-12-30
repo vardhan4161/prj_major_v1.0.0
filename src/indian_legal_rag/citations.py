@@ -8,10 +8,10 @@ from dataclasses import dataclass
 ROOT = Path(__file__).resolve().parents[2] / "data/legal"
 BOOKS = {"IPC": {}, "COI": {}, "ICA": {}}
 for filename in ["ipc", "constitution"]:
-    for line in (ROOT / (filename + ".jsonl")).read_text().splitlines():
+    for line in (ROOT / (filename + ".jsonl")).read_text(encoding="utf-8").splitlines():
         doc = json.loads(line)
         BOOKS[doc["code"]][doc["number"]] = doc
-for doc in json.loads((ROOT / "provisions.json").read_text()):
+for doc in json.loads((ROOT / "provisions.json").read_text(encoding="utf-8")):
     if doc["title"].startswith("Section "):
         n = doc["title"].split()[1].rstrip(".")
         BOOKS["ICA"][n] = dict(
@@ -22,13 +22,83 @@ for doc in json.loads((ROOT / "provisions.json").read_text()):
             parts={},
             title="Indian Contract Act " + doc["title"],
         )
+
+ACTS = {
+    "MVA": ("Motor Vehicles Act", 1988),
+    "BNS": ("Bharatiya Nyaya Sanhita", 2023),
+    "ITA": ("Information Technology Act", 2000),
+    "CPA": ("Consumer Protection Act", 2019),
+    "HMA": ("Hindu Marriage Act", 1955),
+    "POCSO": ("Protection of Children from Sexual Offences Act", 2012),
+    "REG": ("Registration Act", 1908),
+    "ICA": ("Indian Contract Act", 1872),
+}
+
+
+def numbered_parts(text):
+    # Match line-leading markers only. A new peer closes its predecessor and children.
+    parts = {}
+    stack = []
+
+    def close(end):
+        _, path, pos = stack.pop()
+        prefix = " ".join(text[:pos].split())
+        start = len(prefix) + bool(prefix)
+        parts.setdefault(path, []).append([start, start + len(" ".join(text[pos:end].split()))])
+
+    for m in re.finditer(r"(?m)^[ \t]*(?:\d*\[)?\((\d+[A-Za-z]?|[a-z]{1,2}|[ivx]{3,6})\)", text):
+        label = m[1].lower()
+        kind = "number" if label[0].isdigit() else "letter"
+        if re.fullmatch(r"(?:i[ab]|[ivx]+)", label) and (
+            len(label) > 1
+            or label == "i"
+            and not (stack and stack[-1][1].split(".")[-1] == "h")
+            or stack
+            and stack[-1][0] == "roman"
+            and label in ("v", "x")
+        ):
+            kind = "roman"
+        if kind == "number" or kind in [k for k, _, _ in stack]:
+            while stack:
+                old = stack[-1][0]
+                close(m.start())
+                if old == kind:
+                    break
+        path = (stack[-1][1] + "." if stack else "") + label
+        stack.append((kind, path, m.start()))
+    while stack:
+        close(len(text))
+    return parts
+
+
+for code, (name, year) in ACTS.items():
+    catalog = json.loads((ROOT / "acts" / (code + ".json")).read_text(encoding="utf-8"))
+    book = BOOKS.setdefault(code, {})
+    for row in catalog["entries"]:
+        n = row["number"]
+        if n in book:
+            book[n]["parts"] = numbered_parts(book[n]["body"])
+            continue  # Keep original ICA identifiers and dated evidence
+        book[n] = dict(
+            row,
+            id=code.lower() + "-" + n,
+            code=code,
+            url=catalog["url"],
+            title=f"{name} Section {n}. {row['title']}",
+            parts=numbered_parts(row["body"]),
+        )
+    BOOKS[code] = {r["number"]: book[r["number"]] for r in catalog["entries"]} | book
+
 SOURCES = {d["id"]: d for book in BOOKS.values() for d in book.values()}
 IPC_NOTICE = "Historical Indian Penal Code. The BNS took effect on 1 July 2024, subject to commencement exceptions and savings. Check the offence date, amendments and court rulings."
 COI_NOTICE = "Constitution of India, 1 May 2024 edition. Check the linked PDF for notes, commencement and subsequent orders."
 NOTICES = {
     "IPC": IPC_NOTICE,
     "COI": COI_NOTICE,
-    "ICA": "Indian Contract Act, selected sections only.",
+    **{
+        code: f"{name}, {year}. Check amendments, commencement and applicable local rules. Additional texts from GSMS-B (CC BY 4.0)."
+        for code, (name, year) in ACTS.items()
+    },
 }
 CAUTIONS = {
     ("IPC", "1"): "The territorial wording in this historical source predates the 2019 changes.",
@@ -102,7 +172,7 @@ def warning(d):
 
 def scope(q):
     if re.search(
-        r"\b(bns|bharatiya nyaya sanhita|crpc|bnss|cpc|pocso|evidence act|motor vehicles? act|companies act|it act|ndps|information technology act)\b",
+        r"\b(crpc|bnss|cpc|evidence act|companies act|ndps)\b",
         q,
         re.I,
     ):
@@ -113,12 +183,19 @@ def scope(q):
         return "ICA"
     if re.search(r"\b(constitution|coi|fundamental rights)\b", q, re.I):
         return "COI"
+    for code, (name, year) in ACTS.items():
+        if re.search(rf"\b({code}|{name})\b", q, re.I):
+            return code
+    if re.search(r"\bit act\b", q, re.I):
+        return "ITA"
+    if re.search(r"\bmotor vehicle act\b", q, re.I):
+        return "MVA"
     return None
 
 
 REF = r"(?P<num>\d{1,5}(?:-?[a-z]{1,3})?)(?!\w)(?P<path>(?:\s*\(\s*[a-z0-9]+\s*\))*)"
 FIRST = re.compile(
-    r"(?<!\w)(?P<kind>arts?(?:icles?)?|sec(?:tions?)?s?|s|u/s|§§?|i\.?p\.?c|indian penal code|ica|coi)\.?\s*(?:no\.?\s*)?[:#-]?\s*"
+    r"(?<!\w)(?P<kind>arts?(?:icles?)?|sec(?:tions?)?s?|s|u/s|§§?|i\.?p\.?c|indian penal code|ica|coi|mva|bns|ita|cpa|hma|pocso|reg)\.?\s*(?:no\.?\s*)?[:#-]?\s*"
     + REF,
     re.I,
 )
@@ -171,6 +248,9 @@ def lookup(q):
         q,
         flags=re.I,
     )
+    q = re.sub(r"\bIT Act\b", "ITA", q, flags=re.I)
+    for short, (name, year) in ACTS.items():
+        q = re.sub(rf"\b(?:{name}|{short})\b(?:\s*,?\s*{year}\b)?", short, q, flags=re.I)
     code = scope(q)
     if code == "OTHER":
         return [], ["This law is outside the indexed collection. No IPC substitution was made."]
@@ -210,8 +290,8 @@ def lookup(q):
             if kind.startswith("art") or kind == "coi"
             else "IPC"
             if kind in ("ipc", "indian penal code")
-            else "ICA"
-            if kind == "ica"
+            else kind.upper()
+            if kind.upper() in ACTS
             else code
         )
 
