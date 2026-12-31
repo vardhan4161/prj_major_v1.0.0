@@ -233,6 +233,8 @@ def pinpoint(code, number, path=""):
 
 def lookup(q):
     """Return None for topic search, otherwise ordered hits and diagnostics."""
+    # A copied numbered question is not a bare statutory reference.
+    q = re.sub(r"^\s*\d{1,3}[.)]\s+(?=\S)", "", q)
     q = re.sub(r"\b(243Z|371)-([IO])\b", r"\1\2", q, flags=re.I)
     q = re.sub(r"\b(IPC|Indian Penal Code)\s*,?\s*1860\b", r"\1", q, flags=re.I)
     q = re.sub(r"\b(\d{2,3})\s+([A-E])(?=$|[?(,])", r"\1\2", q, flags=re.I)

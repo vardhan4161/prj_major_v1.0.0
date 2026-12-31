@@ -134,6 +134,30 @@ RULES = [
 ]
 
 
+def theft_references(query):
+    """Route ordinary theft language to the definition and penalty for research."""
+    text = " ".join(query.lower().split())
+    # Leave distinct offences and specialized theft questions to general search.
+    if re.search(
+        r"\b(identity|credentials|passwords?|data|copyright|electricity|robbery|robbed|extortion|dacoity|"
+        r"receiving|buying|bought|possession of stolen|dwelling|servant|clerk|"
+        r"employee|preparation|violence|force|threatened|burglary|house|kidnapping|child|photographs?|death|hurt)\b",
+        text,
+    ):
+        return ()
+    if not (
+        re.search(r"\b(theft|steal|stealing|stole|stolen|pickpocketed)\b", text)
+        or re.search(
+            r"\b(took|taken|taking|removed)\b.{0,90}\bwithout (?:\w+ ){0,2}(permission|consent)\b",
+            text,
+        )
+    ):
+        return ()
+    if re.search(r"\b(punishment|penalty|sentence|imprisonment|jail)\b", text):
+        return ("379", "378")
+    return ("378", "379")
+
+
 def identify(query):
     text = " ".join(query.lower().replace("’", "'").split())
     code = scope(text)
@@ -174,4 +198,12 @@ def identify(query):
             continue
         if re.search(r"\b(?:" + pattern + r")\b", text):
             return Topic(law, tuple(nums.split()), answer)
+    if code == "IPC" and (numbers := theft_references(text)):
+        return Topic(
+            "IPC",
+            numbers,
+            "Under the historical IPC, section 378 defines theft and section 379 sets the punishment. Taking a phone may qualify if it was moved dishonestly out of someone's possession without consent. Check the incident date to determine which law applies."
+            if "phone" in text
+            else "Under the historical IPC, section 378 defines theft and section 379 sets the punishment. Check dishonest intent, movement of movable property, consent and the incident date.",
+        )
     return None

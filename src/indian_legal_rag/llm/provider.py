@@ -455,13 +455,18 @@ class NVIDIAProvider(LLMProvider):
                 messages.append({"role": "system", "content": request.system_prompt})
             messages.append({"role": "user", "content": request.prompt})
 
+            options = dict(self.kwargs)
+            if (request.metadata.get("task") == "excerpt"
+                    and self.model == "nvidia/nemotron-3.5-super-vl-120b-a12b"):
+                options.setdefault("extra_body", {"chat_template_kwargs": {"enable_thinking": False}})
+
             response = client.chat.completions.create(
                 model=self.model,
                 messages=messages,
                 temperature=request.temperature,
                 max_tokens=request.max_tokens,
                 stop=request.stop_sequences,
-                **self.kwargs,
+                **options,
             )
 
             content = response.choices[0].message.content or ""

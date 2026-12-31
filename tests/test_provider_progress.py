@@ -101,7 +101,7 @@ async def test_next_question_while_optional_excerpt_is_pending(monkeypatch, tmp_
         assert complete["status"] == "completed"
         assert "timed out" in complete["generation"]["status"]
         stages = [e.status for e in main.analyses[aid].events if e.stage == "LLM_GENERATION"]
-        assert stages == ["running","fallback"]
+        assert stages == ["running", "fallback"]
         assert (tmp_path / complete["pdf_report"]).exists()
         assert complete["final_answer"] == result["preview"]["answer"]
     finally:
@@ -111,3 +111,36 @@ async def test_next_question_while_optional_excerpt_is_pending(monkeypatch, tmp_
     assert (await main.get_result(aid))["final_answer"] == complete["final_answer"]
     main.analyses.pop(aid)
     main.analyses.pop(bid)
+
+
+@pytest.mark.parametrize(
+    ("query", "ids"),
+    [
+        ("1. I am 17 years old. Can I drive a private car?", ["mva-4", "mva-3"]),
+        ("2. Someone stole my mobile phone. Which IPC sections apply?", ["ipc-378", "ipc-379"]),
+        ("3. Can I get a refund for a defective laptop?", ["cpa-35", "cpa-39"]),
+    ],
+)
+def test_numbered_questions_with_provider(query, ids, monkeypatch, tmp_path):
+    from indian_legal_rag.llm.provider import NVIDIAProvider
+
+    provider = NVIDIAProvider(api_key="fixture", model="nvidia/nemotron-3.5-super-vl-120b-a12b")
+    client = Mock()
+    monkeypatch.setattr(provider, "_get_client", lambda: client)
+    monkeypatch.setattr("indian_legal_rag.llm.provider.get_default_provider", lambda: provider)
+    monkeypatch.setattr(main, "REPORTS_DIR", tmp_path)
+    monkeypatch.setattr(main.get_settings().llm, "max_tokens", 4096)
+    response = Mock(usage=None)
+    choice = Mock(finish_reason="stop")
+    choice.message.content = json.dumps({"id": ids[0], "quote": main.DOCS[ids[0]]["body"][:48]})
+    response.choices = [choice]
+    client.chat.completions.create.return_value = response
+    state = main.AnalysisState("example", "question", query, "agentic", use_provider=True)
+    main.run_local(state)
+    assert state.status == "completed"
+    assert [e["source_id"] for e in state.retrieved_evidence] == ids
+    assert state.generation["used"]
+    options = client.chat.completions.create.call_args.kwargs
+    assert options["max_tokens"] == 4096
+    assert options["extra_body"]["chat_template_kwargs"]["enable_thinking"] is False
+    assert main.lookup("IPC 2")[0][0].source["id"] == "ipc-2"

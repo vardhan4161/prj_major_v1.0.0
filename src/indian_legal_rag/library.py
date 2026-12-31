@@ -6,7 +6,7 @@ import re
 from functools import lru_cache
 from pathlib import Path
 from .citations import SOURCES, lookup, scope
-from .topics import identify
+from .topics import identify, theft_references as theft_references
 import numpy as np
 import faiss
 from rank_bm25 import BM25Okapi
@@ -17,30 +17,6 @@ DOCS = {r["id"]: r for r in json.loads((ROOT / "provisions.json").read_text(enco
 DOCS.update(SOURCES)
 CASE = DOCS["SCR-2016-11-700"]
 VERSIONS = json.loads((ROOT / "versions.json").read_text(encoding="utf-8"))
-
-
-def theft_references(query):
-    """Route ordinary theft language to the definition and penalty for research."""
-    text = " ".join(query.lower().split())
-    # Leave distinct offences and specialized theft questions to general search.
-    if re.search(
-        r"\b(identity|credentials|passwords?|data|copyright|electricity|robbery|robbed|extortion|dacoity|"
-        r"receiving|buying|bought|possession of stolen|dwelling|servant|clerk|"
-        r"employee|preparation|violence|force|threatened|burglary|house|kidnapping|child|photographs?|death|hurt)\b",
-        text,
-    ):
-        return ()
-    if not (
-        re.search(r"\b(theft|steal|stealing|stole|stolen|pickpocketed)\b", text)
-        or re.search(
-            r"\b(took|taken|taking|removed)\b.{0,90}\bwithout (?:\w+ ){0,2}(permission|consent)\b",
-            text,
-        )
-    ):
-        return ()
-    if re.search(r"\b(punishment|penalty|sentence|imprisonment|jail)\b", text):
-        return ("379", "378")
-    return ("378", "379")
 
 
 def tokens(t):
@@ -96,7 +72,7 @@ class Library:
         instrument = scope(q)
         if not instrument and re.search(r"\b(contracts?|consent under|contractual)\b", q, re.I):
             instrument = "ICA"
-        if not cases and instrument in (None, "IPC"):
+        if not cases and instrument is None:
             sections = theft_references(q)
             if sections:
                 docs = [DOCS[f"ipc-{n}"] for n in sections[:k]]
