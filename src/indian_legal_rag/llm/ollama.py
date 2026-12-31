@@ -49,7 +49,9 @@ class OllamaProvider(LLMProvider):
             messages.append(dict(role="system", content=request.system_prompt))
         messages.append(dict(role="user", content=request.prompt))
         options = dict(
-            num_ctx=8192, num_predict=request.max_tokens, temperature=request.temperature
+            num_ctx=2048 if "schema" in request.metadata else 8192,
+            num_predict=request.max_tokens,
+            temperature=request.temperature,
         )
         if request.stop_sequences:
             options["stop"] = request.stop_sequences
@@ -59,7 +61,7 @@ class OllamaProvider(LLMProvider):
             options=options,
             think=False,
             stream=False,
-            format="json",
+            format=request.metadata.get("schema", "json"),
         )
         try:
             with client() as session:
@@ -79,6 +81,16 @@ class OllamaProvider(LLMProvider):
                     prompt_tokens=prompt,
                     completion_tokens=output,
                 ),
+            )
+        except httpx.TimeoutException:
+            return LLMResponse("", "ollama", MODEL, success=False, error="Ollama timed out")
+        except httpx.HTTPStatusError as exc:
+            return LLMResponse(
+                "",
+                "ollama",
+                MODEL,
+                success=False,
+                error=f"Ollama returned HTTP {exc.response.status_code}",
             )
         except (httpx.HTTPError, KeyError, ValueError, TypeError, AttributeError):
             return LLMResponse(

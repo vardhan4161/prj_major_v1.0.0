@@ -139,3 +139,35 @@ def parse_examples(text):
             raise ValueError("Unusable example or source")
         examples.append(f"{example} (Art. {n})")
     return examples
+
+
+def local_examples_request(budget):
+    """One source per group. Ollama only needs to supply the illustrative sentence."""
+    from .llm.provider import LLMRequest
+
+    sources = {
+        n: " ".join(BOOKS["COI"][n]["body"].split())[:360]
+        for n in ("14", "21A", "24", "25", "30", "32")
+    }
+    schema = {
+        "type": "object",
+        "properties": {n: {"type": "string"} for n in sources},
+        "required": list(sources),
+        "additionalProperties": False,
+    }
+    return LLMRequest(
+        system_prompt="Return a JSON object keyed by the six supplied article numbers. For each value write one short hypothetical everyday example illustrating that article. Use 10 to 20 words ending in a period. No legal conclusions, links or citations.",
+        prompt=json.dumps(sources, ensure_ascii=False),
+        max_tokens=min(384, budget),
+        metadata={"schema": schema, "sources": sources},
+    )
+
+
+def parse_local_examples(request, content):
+    values = json.loads(content)
+    sources = request.metadata["sources"]
+    if not isinstance(values, dict) or values.keys() != sources.keys():
+        raise ValueError("Missing or unexpected articles")
+    return parse_examples(
+        json.dumps([dict(article=n, quote=text, example=values[n]) for n, text in sources.items()])
+    )
