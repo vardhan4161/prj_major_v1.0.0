@@ -82,6 +82,14 @@ def validate(text):
 def inspect_contract(text):
     validate(text)
     dates = []
+    # Only use explicitly labelled events. A deadline is not proof of payment.
+    fields = {
+        "agreement": r"(?:executed|signed|entered into|agreement (?:is |was )?made|dated|agreement date|effective date)(?: as of| on| of)?(?: this)?",
+        "receipt": r"(?:invoice (?:was )?received|receipt of (?:the )?invoice|invoice receipt date)(?: on)?",
+        "paid": r"(?:(?:invoice|client|buyer) (?:was )?paid|payment (?:was )?(?:received|made)|actual payment date|invoice paid on)(?: on)?",
+    }
+    found = {key: set() for key in fields}
+
     for m in re.finditer(
         r"\b(?:\d{4}-\d\d-\d\d|\d{1,2}[./-]\d{1,2}[./-]\d{4}|\d{1,2}(?:st|nd|rd|th)?\s+(?:day of )?[a-z]{3,9},?\s+\d{4}|[a-z]{3,9} \d{1,2},? \d{4})\b",
         text,
@@ -92,19 +100,75 @@ def inspect_contract(text):
             day = parse(
                 re.sub("day of ", "", raw, flags=re.I), dayfirst=not raw[:4].isdigit()
             ).date()
+            prefix = " ".join(text[max(0, m.start() - 100) : m.start()].split())
+            numeric = re.fullmatch(r"(\d{1,2})[./-](\d{1,2})[./-]\d{4}", raw)
+            ambiguous = (
+                numeric
+                and min(int(numeric[1]), int(numeric[2])) <= 12
+                and int(numeric[1]) != int(numeric[2])
+            )
+            for key, pattern in fields.items():
+                if key in ("paid", "receipt") and re.search(
+                    r"\b(?:shall|will|must|due|scheduled|expected|not|to be)\b[^.;]{0,50}$",
+                    prefix,
+                    re.I,
+                ):
+                    continue
+                if re.search(r"\b" + pattern + r"\s*[:,-]?$", prefix, re.I):
+                    found[key].add(None if ambiguous else day.isoformat())
             dates.append(
                 dict(date=day.isoformat(), context=text[max(0, m.start() - 32) : m.end() + 25])
             )
         except (ValueError, OverflowError):
             continue
+    flat = " ".join(text.split())
+    introduction = flat[:2000]
     parties = re.findall(
         r"(?im)^([A-Z][\w .&-]{2,90}?(?:Limited|LLP|Ltd\.?|Inc\.?))(?=,|\s*$)", text
     )
-    if not parties:
-        pair = re.search(r"(?i)\bbetween\s+([^,\n]{2,80}?)\s+and\s+([^,\n.]{2,80})", text)
-        if pair and pair[1].strip().lower() not in ("you", "us", "me", "them", "the parties"):
-            parties = list(pair.groups())
-    return dict(parties=" and ".join(dict.fromkeys(parties))[:500], dates=dates)
+    pair = re.search(
+        r"(?i)\bbetween\s+([^,;\n]{2,90}?)(?:,([^;]{0,450}?))?\s+and\s+([^,;.]{2,90})(?=[,;.]|$)",
+        introduction,
+    )
+    if pair and pair[1].lower() not in ("you", "us", "me", "them", "the parties"):
+        names = [p.strip() for p in (pair[1], pair[3])]
+        if all(len(n.split()) <= 10 for n in names) and len(parties) < 2:
+            parties = names
+    parties = " and ".join(dict.fromkeys(parties))[:500]
+    law_matches = re.findall(
+        r"(?i)\b(?:governed by|governing law\s*[:–-]|construed in accordance with)\s+(?:and construed in accordance with )?(?:the )?(?:laws? of )?([^.;,\n]{2,75})",
+        flat,
+    )
+    jurisdictions = set()
+    for law in law_matches:
+        if re.match(r"(?i)(?:the republic of )?india\b|indian law\b", law):
+            jurisdictions.add("India")
+        elif re.match(
+            r"(?i)(?:the state of |england|texas|california|singapore|new york|united states|united kingdom|delaware|australia|canada)\b",
+            law,
+        ):
+            jurisdictions.add("Other")
+        else:
+            jurisdictions.add("Unknown")
+    guarantee = "unknown"
+    if re.search(r"(?i)\b(?:bank|institutional) guarantee\b", introduction[:120]):
+        guarantee = "bank"
+    elif re.search(
+        r"(?i)\b(?:employment|consulting|service[s]?|supply|lease|rental|internship) (?:contract|agreement)\b",
+        introduction,
+    ) and not re.search(r"(?i)\bguarantee\b", flat):
+        guarantee = "ordinary"
+    suggestions = {
+        key: next(iter(values))
+        for key, values in found.items()
+        if len(values) == 1 and None not in values
+    }
+    suggestions.update(
+        parties=parties,
+        guarantee=guarantee,
+        jurisdiction=next(iter(jurisdictions)) if len(jurisdictions) == 1 else "Unknown",
+    )
+    return dict(parties=parties, dates=dates, suggestions=suggestions)
 
 
 def clauses(text):

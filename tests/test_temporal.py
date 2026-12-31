@@ -310,3 +310,51 @@ EXHIBIT A
     assert not review(
         "13. Arbitration Agreement. Disputes go to arbitration.", Facts(jurisdiction="Other")
     )[0]["candidates"]
+
+
+def test_auto_suggestions(client):
+    text = """EMPLOYMENT AGREEMENT
+This Employment Agreement is executed on 1 January 2025 between
+TechVision Solutions Private Limited, Hyderabad, Telangana, India,
+and Rahul Sharma, residing in Hyderabad, Telangana, India.
+1. This agreement shall be governed by the laws of India.
+2. Salary is payable within 90 days."""
+    result = client.post(
+        "/api/inspect-contract", json=dict(input_type="contract", input_data=text)
+    ).json()
+    assert result["suggestions"] == dict(
+        agreement="2025-01-01",
+        parties="TechVision Solutions Private Limited and Rahul Sharma",
+        jurisdiction="India",
+        guarantee="ordinary",
+    )
+    assert inspect_contract(SAMPLE)["suggestions"]["agreement"] == "2025-01-01"
+
+
+def test_distinct_events():
+    values = inspect_contract(
+        "Bank guarantee signed on 3 May 2023. Invoice received on 4 June 2024. Payment was made on 2024-07-05. Governed by the laws of Texas."
+    )["suggestions"]
+    assert values == dict(
+        parties="",
+        agreement="2023-05-03",
+        receipt="2024-06-04",
+        paid="2024-07-05",
+        jurisdiction="Other",
+        guarantee="bank",
+    )
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Signed on 01/02/2024.",
+        "Signed on 1 January 2024. Effective date: 1 March 2024.",
+        "Invoice received on 3 May 2024. Invoice received on 4 May 2024.",
+        "Payment shall be made on 2 January 2025. Invoice must be received on 1 January 2025.",
+    ],
+)
+def test_uncertain_events(text):
+    assert not {"paid", "agreement", "receipt", "confirmed"}.intersection(
+        inspect_contract(text)["suggestions"]
+    )

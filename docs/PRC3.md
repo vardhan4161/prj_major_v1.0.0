@@ -28,8 +28,8 @@ Use synthetic files in this single-user development app. The API has no user aut
 
 ## Demonstration
 
-1. Select contract review and the sample agreement. Extract parties and dates. Confirm or correct them. All 11 main clauses enter the report. Subclauses and exceptions stay with their headings.
-2. Choose the expiry and payment example. Extract the parties, select India and ordinary agreement, and confirm 7 January 1997 as the agreement date. Run again with 8 January 1997. The old text and the new paragraph (b) lead to different review prompts.
+1. Select contract review and the sample agreement. The form automatically suggests parties, agreement type, governing jurisdiction and labelled dates from pasted text, extracted uploads or the sample. Review the suggestions and correct or supply missing details before confirming. All 11 main clauses enter the report. Subclauses and exceptions stay with their headings.
+2. Choose the expiry and payment example. Review the suggested parties, select India and ordinary agreement, and confirm 7 January 1997 as the agreement date. Run again with 8 January 1997. The old text and the new paragraph (b) lead to different review prompts.
 3. Clear the agreement date. The result asks for clarification. Record invoice receipt on 1 January 2025 and payment on 16 February 2025. The 45-day example gives a 15 February deadline using calendar days after receipt. A late date alone cannot establish breach.
 4. Open a candidate provision or follow the cited source. Check the full wording and exceptions before drawing any conclusion. Compare the PDF and TXT reports. The TXT is the authoritative export for characters unsupported by standard PDF fonts.
 
@@ -38,7 +38,7 @@ Use synthetic files in this single-user development app. The API has no user aut
 | PRC-3 | Implementation |
 |---|---|
 | 4–16 | Clause-level legal research with a dated Section 28 register. The Korean bar exam paper motivates iterative search. Its accuracy figures do not describe this application. |
-| 18–22 | api/main.py and review.py support extraction, editable facts, obligations, timing, possible conflicts and referrals. A reviewer must supply jurisdiction, confirm dates and assess exceptions. Party and obligation extraction use patterns. One receipt/payment pair applies to one invoice. |
+| 18–22 | api/main.py and review.py support extraction, editable facts, obligations, timing, possible conflicts and referrals. A reviewer must verify jurisdiction, confirm dates and assess exceptions. Party and obligation extraction use patterns. One receipt/payment pair applies to one invoice. |
 | 23–26 | library.py builds a local index on demand. The local agent uses rule-based follow-up searches. The optional provider QA path uses the existing orchestrator or standard retrieval. Existing external indexes take precedence in LegalTools when installed. Contract review uses the bundled collection. |
 | 28–31 | scripts/evaluate_temporal.py runs paired cases and writes CSV. Further work requires independent legal labels, a holdout set and expanded coverage. |
 

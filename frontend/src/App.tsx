@@ -382,21 +382,34 @@ function App() {
   const [inspection,setInspection]=useState<{clauses:number,dates:{date:string,context:string}[]}|null>(null)
   function resetFacts(){setFacts(blankFacts);setInspection(null);setProblem('')}
   function updateFact(k:string,value:string){setFacts({...facts,[k]:value,confirmed:false})}
-  async function inspectInput(){
-    setBusy(true);setProblem('')
-    try{
-      const res=await fetch(API_BASE+'/inspect-contract',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({input_type:'contract',input_data:contractInput})})
-      const data=await res.json()
-      if(!res.ok)throw Error(data.detail)
-      setInspection(data);updateFact('parties',data.parties)
-    }catch(err){setProblem(String(err))}finally{setBusy(false)}
-  }
+  const [retry,setRetry]=useState(0)
   const [analyses, setAnalyses] = useState<Map<string, AnalysisState>>(new Map());
   const [activeAnalysisId, setActiveAnalysisId] = useState<string | null>(null);
   const [inputType, setInputType] = useState<InputType>('question');
   const [ragMode, setRagMode] = useState<RAGMode>('agentic');
   const [questionInput, setQuestionInput] = useState(DEMO_QUESTION);
   const [contractInput, setContractInput] = useState(DEMO_CONTRACT);
+  const checking=inputType==='contract' && !!contractInput.trim() && !inspection && !problem
+  useEffect(()=>{
+    if(inputType!=='contract'||!contractInput.trim()||inspection){
+      return
+    }
+    const controller=new AbortController()
+    const timer=setTimeout(async()=>{
+      try {
+        const res=await fetch(API_BASE+'/inspect-contract',{method:'POST',signal:controller.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({input_type:'contract',input_data:contractInput})})
+        const data=await res.json()
+        if(!res.ok)throw Error(data.detail)
+        if(controller.signal.aborted)return
+        setFacts({...blankFacts,...data.suggestions,confirmed:false})
+        setInspection(data)
+        setProblem('')
+      }catch{
+        if(!controller.signal.aborted)setProblem('Could not extract details. Retry or enter them manually.')
+      }
+    },350)
+    return ()=>{clearTimeout(timer);controller.abort()}
+  },[inputType,contractInput,inspection,retry])
   const [isHealthy, setIsHealthy] = useState(false);
 
   const streams = useRef(new Map<string, EventSource>());
@@ -742,10 +755,12 @@ function App() {
                   <textarea className="input-textarea" aria-label="Full contract text" rows={6} value={contractInput}
                     placeholder="Paste full contract text" onChange={e=>{setContractInput(e.target.value);resetFacts()}}/>
                 </>}
-                <button className="input-select" type="button" disabled={busy||!contractInput.trim()} onClick={inspectInput}>Extract parties and dates</button>
+                {checking && <p role="status">Reading contract details…</p>}
+                {problem && !inspection && contractInput.trim() && <button type="button" onClick={()=>{setProblem('');setRetry(n=>n+1)}}>Retry extraction</button>}
+                <fieldset disabled={checking} style={{border:0,padding:0,minWidth:0}}>
                 {problem && <p role="alert">{problem}</p>}
                 {inspection && <>
-                  <strong>{inspection.clauses} clauses found</strong>
+                  <strong>{inspection.clauses} clauses found</strong><p>Review the suggested details. Missing or ambiguous dates stay blank.</p>
                   <details><summary>Date suggestions ({inspection.dates.length})</summary>
                     <small>Numeric dates use day/month/year. Check the surrounding text.</small>
                     {inspection.dates.map((d,i)=><p key={i}><b>{d.date}</b> {d.context}</p>)}
@@ -763,6 +778,7 @@ function App() {
                 </label>)}
                 <label><input type="checkbox" checked={facts.confirmed} onChange={e=>setFacts({...facts,confirmed:e.target.checked})}/> I checked the facts above for this contract.</label>
                 <small>Leave uncertain facts blank. Historical coverage is limited to Section 28. Payment dates apply to one invoice.</small>
+                </fieldset>
               </fieldset>
             )}
           </div>
@@ -770,7 +786,7 @@ function App() {
           <div className="panel-section">
             <button
               onClick={startAnalysis}
-              disabled={busy || duplicate || pending.length>=2}
+              disabled={busy || (inputType==='contract' && (checking || !contractInput.trim())) || duplicate || pending.length>=2}
               className="start-btn"
             >
               {duplicate ? 'Analysis running…' : pending.length>=2 ? 'Two analyses running…' :
