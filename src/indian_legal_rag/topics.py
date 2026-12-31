@@ -11,6 +11,8 @@ class Topic:
     numbers: tuple[str, ...]
     explanation: str
 
+    transport_age: int | None = None
+
     def sources(self):
         return [BOOKS[self.code][n] for n in self.numbers]
 
@@ -20,9 +22,18 @@ def driving(text):
         r"\b(?:i am|i'm|im|aged?|turned|at|i m)\s+(\d{1,2})\b|\b(\d{1,2})[ -]*(?:years? old|yo|yrs?)\b",
         text,
     )
+    transport_age = None
     private = re.search(r"\b(car|cars|automobile|four wheeler)\b", text)
-    if re.search(r"\b(taxi|cab|commercial|bus|truck|transport|goods vehicle)\b", text):
+    if re.search(
+        r"\b(taxi|cab|commercial|heavy vehicle|bus|truck|transport|goods vehicle)\b", text
+    ):
         lead = "Transport vehicles generally have a minimum age of 20, subject to section 18. Check the vehicle class and specific licence requirements."
+        if age:
+            transport_age = int(age[1] or age[2])
+            if transport_age < 20:
+                lead = f"No. At {transport_age}, you are below the general minimum age of 20 for driving a transport vehicle in a public place under Motor Vehicles Act Section 4(2), subject to Section 18."
+            else:
+                lead = f"At {transport_age}, you meet the general age requirement of 20 under Motor Vehicles Act Section 4(2). Confirm the vehicle classification."
     elif private:
         lead = "For a private car, the minimum age to drive in a public place is 18."
         if age:
@@ -37,6 +48,7 @@ def driving(text):
         ("4", "3"),
         lead
         + " Age alone is insufficient. To drive in a public place you need an effective licence for that vehicle. Learners must follow the prescribed conditions.",
+        transport_age=transport_age,
     )
 
 

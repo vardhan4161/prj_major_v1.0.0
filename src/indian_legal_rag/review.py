@@ -102,7 +102,7 @@ def inspect_contract(text):
     )
     if not parties:
         pair = re.search(r"(?i)\bbetween\s+([^,\n]{2,80}?)\s+and\s+([^,\n.]{2,80})", text)
-        if pair:
+        if pair and pair[1].strip().lower() not in ("you", "us", "me", "them", "the parties"):
             parties = list(pair.groups())
     return dict(parties=" and ".join(dict.fromkeys(parties))[:500], dates=dates)
 
@@ -115,11 +115,21 @@ def clauses(text):
     offsets = [m.start() for m in headings] or [0]
     if len(offsets) > 500:
         raise ValueError("Split documents with more than 500 headings")
+    exhibit = ""
     for i, start in enumerate(offsets):
+        before = text[offsets[i - 1] if i else 0 : start]
+        markers = re.findall(r"(?im)^\s*EXHIBIT[ \t]+([A-Z0-9]+)\s*$", before)
+        if markers:
+            exhibit = f"Exhibit {markers[-1]} · "
+        label = re.match(
+            r"(?i)\s*(?:(?:clause|section)\s+)?(\d+(?:\.\d+)*[a-z]?)", text[start : start + 60]
+        )
+
         end = offsets[i + 1] if i + 1 < len(offsets) else len(text)
         body = text[start:end]
         yield dict(
             number=i + 1,
+            label=exhibit + "Clause " + (label[1] if label else str(i + 1)),
             start=start,
             end=end,
             page=text.count("\f", 0, start) + 1,
@@ -226,7 +236,15 @@ def payment(body, f):
 
 
 def review(text, facts, agentic=True, temporal=True):
+    if isinstance(facts, dict):
+        facts = Facts.model_validate(facts)
     results = []
+    foreign = facts.jurisdiction == "Other" or (
+        not (facts.jurisdiction == "India" and facts.confirmed)
+        and re.search(
+            r"(?i)Texas law|laws of (?:the State of )?Texas|American Arbitration Association", text
+        )
+    )
     for row in clauses(text):
         body = row["text"]
         issues = []
@@ -308,7 +326,11 @@ def review(text, facts, agentic=True, temporal=True):
                     )
                 )
         refs = []
-        queries = [*matched, body]
+        # A heading such as "13. Arbitration" is not a statute reference.
+        content = re.sub(
+            r"(?i)^\s*(?:(?:clause|section)\s+)?\d+(?:\.\d+)*[a-z]?[.):]?\s+", "", body
+        )
+        queries = [*matched, content]
         if agentic:
             if any(i["topic"] == "Payment" for i in issues):
                 queries.append("Section 55")
@@ -318,6 +340,17 @@ def review(text, facts, agentic=True, temporal=True):
                 queries.append("Section 73")
             if re.search("consent", body, re.I):
                 queries.append("Section 14")
+        if foreign:
+            queries = []
+            matched = []
+            issues = [
+                dict(
+                    topic="Jurisdiction",
+                    status="Review",
+                    reason="Indian-law research withheld. Confirm governing law and dispute forum separately.",
+                    version=None,
+                )
+            ]
         for q in queries:
             for d, excerpt, _ in library().search("Indian Contract Act " + q, 2):
                 if d["id"] != "1224074" and d["id"] not in refs:

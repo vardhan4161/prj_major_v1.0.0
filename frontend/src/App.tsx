@@ -22,7 +22,7 @@ type Preview = {answer:string; verification:{summary:string}; note:string}
 interface AnalysisResult {
   stage_status?: Record<string,string>;
   preview?: Preview;
-  findings?: {ai_note?:string,number:number,page:number,start:number,end:number,text:string,obligations:string[],references:string[],candidate_titles:Record<string,string>,candidates:string[],issues:{status:string,topic:string,reason:string}[]}[]
+  findings?: {label?:string,ai_note?:string,number:number,page:number,start:number,end:number,text:string,obligations:string[],references:string[],candidate_titles:Record<string,string>,candidates:string[],issues:{status:string,topic:string,reason:string}[]}[]
   analysis_id: string;
   status: string;
   input_type: string;
@@ -847,7 +847,7 @@ function App() {
 
               {activeAnalysis.result.error && <p role="alert">{activeAnalysis.result.error}</p>}
               {activeAnalysis.result.findings?.map(r=><details key={r.number} className="finding">
-                <summary>Clause {r.number} · {r.issues.map(i=>i.status).join(', ')}</summary>
+                <summary>{r.label || 'Clause '+r.number} · {r.issues.map(i=>i.status).join(', ')}</summary>
                 {r.ai_note && <p><b>AI note for review</b> {r.ai_note}</p>}
                 <p>Page {r.page}, offsets {r.start}–{r.end}</p>
                 {r.issues.map(i=><p key={i.topic}><b>{i.topic}</b> {i.reason}</p>)}

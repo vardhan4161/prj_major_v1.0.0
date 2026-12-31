@@ -262,3 +262,51 @@ def test_contract_local_generation(client, monkeypatch, scenario):
         pdf = PdfReader(BytesIO(client.get("/api/reports/" + data["pdf_report"]).content))
         assert "AI clause notes" in pdf.pages[0].extract_text()
         assert client.get("/api/reports/" + data["txt_report"]).text == data["final_answer"]
+
+
+@pytest.mark.parametrize("age", [18, 19, 20, 21])
+def test_bus_age_never_delegated_to_model(age, monkeypatch):
+    from indian_legal_rag.llm import ollama, provider
+
+    query = f"I am {age} can i drive a heavy vehicle like bus"
+    a = main.AnalysisState(
+        "test", "question", query, "agentic", model_mode="local", use_provider=True
+    )
+    main.local_question(a)
+    main.verify_local(a)
+
+    def generate(self, request):
+        assert (
+            "Motor Vehicles Act Section 4"
+            in request.metadata["schema"]["properties"]["explanation"]["enum"]
+        )
+        return provider.LLMResponse(
+            '{"explanation":"You are above the age limit."}', "ollama", "qwen3:4b"
+        )
+
+    monkeypatch.setattr(ollama.OllamaProvider, "generate", generate)
+    main.explain_provisions(a)
+    assert "above the age limit" not in a.final_answer
+    assert ("below the general minimum" if age < 20 else "meet the general age") in a.final_answer
+    assert "effective licence" in a.final_answer
+
+
+def test_foreign_fragment_review():
+    text = """Agreement between you and the Company regarding the subject matter.
+13. Arbitration Agreement. Texas law shall apply to gaps.
+14. Severability. If a term is unenforceable, other terms remain binding.
+EXHIBIT A
+1. Services. Provide marketing support.
+2. Compensation. Consultant receives $400 per hour."""
+    assert not inspect_contract(text)["parties"]
+    rows = review(text, Facts())
+    assert [r["label"] for r in rows] == [
+        "Clause 13",
+        "Clause 14",
+        "Exhibit A · Clause 1",
+        "Exhibit A · Clause 2",
+    ]
+    assert not any(r["candidates"] for r in rows)
+    assert not review(
+        "13. Arbitration Agreement. Disputes go to arbitration.", Facts(jurisdiction="Other")
+    )[0]["candidates"]
