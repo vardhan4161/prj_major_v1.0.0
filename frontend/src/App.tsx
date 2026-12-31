@@ -92,7 +92,7 @@ const DEMO_CONTRACT = "sample_service_agreement.txt";
 
 function StageIndicator({ stage, status, isActive }: {
   stage: { id: string; label: string; icon: string };
-  status: 'pending' | 'running' | 'completed' | 'skipped' | 'failed';
+  status: 'pending' | 'running' | 'completed' | 'skipped' | 'failed' | 'fallback';
   isActive: boolean;
 }) {
   const statusColors = {
@@ -100,6 +100,7 @@ function StageIndicator({ stage, status, isActive }: {
     running: 'var(--color-running)',
     completed: 'var(--color-completed)',
     skipped: 'var(--color-skipped)',
+    fallback: 'var(--color-skipped)',
     failed: 'var(--color-failed)',
   };
 
@@ -108,6 +109,7 @@ function StageIndicator({ stage, status, isActive }: {
     running: '⚡',
     completed: '✅',
     skipped: '⏭️',
+    fallback: '↩',
     failed: '❌',
   };
 
@@ -118,7 +120,7 @@ function StageIndicator({ stage, status, isActive }: {
       </div>
       <div className="stage-info">
         <div className="stage-label">{stage.icon} {stage.label}</div>
-        <div className="stage-status">{status.charAt(0).toUpperCase() + status.slice(1)}</div>
+        <div className="stage-status">{status === 'fallback' ? 'Local answer used' : status.charAt(0).toUpperCase() + status.slice(1)}</div>
       </div>
     </div>
   );

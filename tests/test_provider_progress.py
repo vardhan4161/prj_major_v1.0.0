@@ -100,6 +100,8 @@ async def test_next_question_while_optional_excerpt_is_pending(monkeypatch, tmp_
         complete = await main.get_result(aid)
         assert complete["status"] == "completed"
         assert "timed out" in complete["generation"]["status"]
+        stages = [e.status for e in main.analyses[aid].events if e.stage == "LLM_GENERATION"]
+        assert stages == ["running","fallback"]
         assert (tmp_path / complete["pdf_report"]).exists()
         assert complete["final_answer"] == result["preview"]["answer"]
     finally:

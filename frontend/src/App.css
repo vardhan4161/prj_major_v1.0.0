@@ -1054,3 +1054,5 @@ body {
 .generation-info {display:grid;gap:6px;overflow-wrap:anywhere;background:#eef7f6;color:#193c49;border-left:3px solid #08796e;padding:14px 18px;margin-bottom:14px;font-size:14px;line-height:1.5}
 .answer-content h4 {color:#006b68;margin:0;font-size:1.05rem}
 .legal-example {background:#eef7f6;padding:10px 14px;border-radius:6px;color:#193c49}
+.stage-item.fallback {border-color:var(--color-skipped);background:#fffaf0}
+.stage-item.fallback .stage-status {color:#845609}

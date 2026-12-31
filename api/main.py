@@ -96,6 +96,7 @@ class EventStatus(str, Enum):
     RUNNING = "running"
     COMPLETED = "completed"
     SKIPPED = "skipped"
+    FALLBACK = "fallback"
     FAILED = "failed"
 
 
@@ -815,6 +816,7 @@ def generate_examples(a):
             a.generation["status"] = "Output limit reached. Local examples retained"
         elif result.success:
             rights.compose(a, rights.parse_examples(result.content))
+            a.generation["used"] = True
             a.generation["status"] = "Local overview with model examples"
         else:
             a.generation["status"] = "Provider failed. Local examples retained"
@@ -855,6 +857,7 @@ def provider_excerpt(a):
             sid, quote = selection["id"], selection["quote"]
             if isinstance(quote, str) and quote.strip() and quote in sources[sid]:
                 a.final_answer += f"\n\nModel-selected excerpt [{sid}]\n{quote}"
+                a.generation["used"] = True
                 a.generation["status"] = "Local answer with model-selected quote"
                 return "Model excerpt matched the local text."
     except Exception:
@@ -1091,10 +1094,13 @@ def run_local(a):
                     else "Selecting an optional excerpt",
                     metadata={"preview": a.preview},
                 )
-                event(
+                outcome = generate_examples(a) if overview else provider_excerpt(a)
+                add_event(
+                    a.analysis_id,
                     "LLM_GENERATION",
-                    generate_examples(a) if overview else provider_excerpt(a),
                     EventType.LLM_GENERATION,
+                    EventStatus.COMPLETED if a.generation.get("used") else EventStatus.FALLBACK,
+                    outcome,
                 )
         save_review(a)
         event("REPORT_GENERATION", "PDF and text available", EventType.REPORT_GENERATED)
