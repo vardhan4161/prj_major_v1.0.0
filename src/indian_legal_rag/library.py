@@ -77,16 +77,36 @@ class Library:
             if sections:
                 docs = [DOCS[f"ipc-{n}"] for n in sections[:k]]
                 return [(doc, doc["body"], 1 / (61 + rank)) for rank, doc in enumerate(docs)]
-        # Link everyday child labour wording to the constitutional prohibition.
-        child_work = (
+        # Keep unrelated laws that merely mention children out of employment answers.
+        if (
             not cases
-            and instrument in (None, "COI")
-            and re.search(r"\b(child|children|minor|underage)\b", q, re.I)
-            and re.search(r"\b(factory|factories|mines?|hazardous)\b", q, re.I)
-            and re.search(r"\b(work\w*|employ\w*|labou?r|hir\w*)\b", q, re.I)
-        )
-        if child_work:
-            q += " prohibition employment children factories hazardous"
+            and instrument in (None, "COI", "CAL")
+            and (
+                re.search(r"\bchild labou?r\b", q, re.I)
+                or (
+                    re.search(
+                        r"\b(child|children|minor|underage|adolescents?|(?:[1-9]|1[0-7])[- ]years?[- ]old)\b",
+                        q,
+                        re.I,
+                    )
+                    and re.search(r"\b(factory|factories|mines?|hazardous)\b", q, re.I)
+                    and re.search(r"\b(work\w*|employ\w*|labou?r|hir\w*)\b", q, re.I)
+                )
+            )
+        ):
+            ids = ["coi-24", "cal-3", "cal-2"]
+            if re.search(r"\b(adolescents?|1[4-7]|teenagers?)\b", q, re.I):
+                ids = ["cal-3A", "cal-2", "coi-24"]
+            if re.search(r"\b(penalt\w*|punish\w*|fine)\b", q, re.I):
+                ids.insert(0, "cal-14")
+            docs = [DOCS[sid] for sid in ids if not instrument or DOCS[sid]["code"] == instrument]
+            results = []
+            for rank, doc in enumerate(docs[:k]):
+                body = doc["body"]
+                if doc["id"] == "cal-2":
+                    body = lookup("CAL 2(i)" if "cal-3A" in ids else "CAL 2(ii)")[0][0].passages[0]
+                results.append((doc, body, 1 / (rank + 1)))
+            return results
         # Avoid returning damages passages for unrelated fields based on a lone common term.
         terms = set(tokens(q))
         if not terms:
@@ -124,12 +144,6 @@ class Library:
                 scores[i] *= 0.45
         out = []
         seen = set()
-        if child_work and k > 0:
-            doc = DOCS["coi-24"]
-            out.append((doc, doc["body"], 1.0))
-            seen.add(doc["id"])
-            if k == 1:
-                return out
         for i in sorted(scores, key=scores.get, reverse=True):
             doc, body = self.rows[i]
             if not cases and (doc.get("omitted") or (instrument and doc.get("code") != instrument)):

@@ -41,7 +41,7 @@ async def test_local_flow(monkeypatch, mode, scenario):
         if scenario == "timeout":
             raise httpx.ReadTimeout("timeout")
         sources = json.loads(body["messages"][-1]["content"])["sources"]
-        assert sources["mva-4"]["text"]
+        assert sources["Motor Vehicles Act Section 4"]["text"]
         assert body["format"]["required"] == ["explanation"]
         answer = json.dumps(
             {
@@ -75,7 +75,7 @@ async def test_local_flow(monkeypatch, mode, scenario):
     )
     await tasks()
     state = main.analyses.pop(result.analysis_id)
-    assert state.status == "completed" and "mva-4" in state.final_answer
+    assert state.status == "completed" and "Motor Vehicles Act Section 4" in state.final_answer
     assert bool(state.generation.get("used")) == (mode == "local" and scenario == "ready")
     assert bool(calls) == (mode == "local")
     assert ("/api/chat" in calls) == (mode == "local" and scenario in ("ready", "timeout"))
@@ -162,7 +162,7 @@ async def test_local_statutory_explanation(monkeypatch, question, count, mode):
     assert ("AI explanation" in state.final_answer) == (mode == "local")
     assert len(calls) == int(mode == "local")
     if count == 2:
-        assert set(calls[0]) == {"ipc-302", "bns-103"}
+        assert len(calls[0]) == 2 and "IPC Section 302" in calls[0]
         assert "103(1)" in state.final_answer
 
 
@@ -197,8 +197,8 @@ async def test_free_text_explanation(monkeypatch, valid):
     state = main.analyses.pop(response.analysis_id)
     assert state.status == "completed"
     assert len(calls) == 1 and len(calls[0]["sources"]) == 3
-    assert "coi-24" in calls[0]["sources"]
-    assert "coi-24" in state.final_answer
+    assert "Article 24" in calls[0]["sources"]
+    assert "Article 24" in state.final_answer and "coi-24" not in state.final_answer
     assert ("AI explanation" in state.final_answer) == valid
     assert bool(state.generation.get("used")) == valid
     assert any(

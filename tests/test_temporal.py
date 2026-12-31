@@ -120,7 +120,8 @@ def test_end_to_end(client, kind, body):
     if body == SAMPLE:
         assert len(data["findings"]) == 11
     if kind == "question":
-        assert "367586" in data["final_answer"]
+        assert "Article 14" in data["final_answer"]
+        assert data["retrieved_evidence"][0]["source_id"] == "367586"
     assert (
         len(PdfReader(BytesIO(client.get("/api/reports/" + data["pdf_report"]).content)).pages) > 0
     )

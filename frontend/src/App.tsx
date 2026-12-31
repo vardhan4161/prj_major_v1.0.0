@@ -265,7 +265,7 @@ function FinalAnswer({ answer, evidence, verification, preview=false }: {
             {evidence.map((ev, idx) => (
               <div key={idx} className="evidence-item">
                 <div className="evidence-source">
-                  <strong>{ev.source_id || 'Unknown'}</strong> ({ev.type || 'unknown'})
+                  <strong>{ev.provision?.split('.')[0] || ev.source_id || 'Unknown'}</strong> ({ev.type || 'unknown'})
                 </div>
                 {ev.url && <a href={ev.url} target="_blank" rel="noreferrer">Open source</a>}
                 {ev.snippet && <div className="evidence-snippet">{ev.snippet}</div>}
@@ -346,7 +346,7 @@ function LawPicker({choose}:{choose:(q:string)=>void}) {
     <summary>Browse sections and articles</summary>
     <label>Law<select className="input-select" value={book} onChange={e=>{
       setBook(e.target.value);setEntries([]);setNotice('');setEntry('');setPart('');setParts([])
-    }}><option value="IPC">Indian Penal Code</option><option value="COI">Constitution of India</option><option value="MVA">Motor Vehicles Act</option><option value="BNS">Bharatiya Nyaya Sanhita</option><option value="ITA">Information Technology Act</option><option value="CPA">Consumer Protection Act</option><option value="HMA">Hindu Marriage Act</option><option value="POCSO">POCSO Act</option><option value="REG">Registration Act</option><option value="ICA">Indian Contract Act</option></select></label>
+    }}><option value="IPC">Indian Penal Code</option><option value="COI">Constitution of India</option><option value="MVA">Motor Vehicles Act</option><option value="BNS">Bharatiya Nyaya Sanhita</option><option value="ITA">Information Technology Act</option><option value="CAL">Child and Adolescent Labour Act</option><option value="CPA">Consumer Protection Act</option><option value="HMA">Hindu Marriage Act</option><option value="POCSO">POCSO Act</option><option value="REG">Registration Act</option><option value="ICA">Indian Contract Act</option></select></label>
     <small>{notice}</small>
     <label>Provision<select className="input-select" value={entry} onChange={e=>{
       const d=entries.find(x=>x.id===e.target.value)

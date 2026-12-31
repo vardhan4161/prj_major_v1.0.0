@@ -139,6 +139,8 @@ def render(a):
         seen = set()
         for item in a.retrieved_evidence:
             sid = item["source_id"]
+            if not overview and item.get("snippet", "") in a.final_answer:
+                continue
             if sid in seen:
                 continue
             if not seen or (overview and len(seen) == 10):

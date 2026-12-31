@@ -24,6 +24,7 @@ for doc in json.loads((ROOT / "provisions.json").read_text(encoding="utf-8")):
         )
 
 ACTS = {
+    "CAL": ("Child and Adolescent Labour (Prohibition and Regulation) Act", 1986),
     "MVA": ("Motor Vehicles Act", 1988),
     "BNS": ("Bharatiya Nyaya Sanhita", 2023),
     "ITA": ("Information Technology Act", 2000),
@@ -170,7 +171,12 @@ def warning(d):
     )
 
 
+LABOUR_ACT = r"\bchild(?: and adolescent)? labou?r(?: \(?prohibition and regulation\)?)? act\b"
+
+
 def scope(q):
+    if re.search(LABOUR_ACT, q, re.I):
+        return "CAL"
     if re.search(
         r"\b(crpc|bnss|cpc|evidence act|companies act|ndps)\b",
         q,
@@ -184,7 +190,7 @@ def scope(q):
     if re.search(r"\b(constitution|coi|fundamental rights)\b", q, re.I):
         return "COI"
     for code, (name, year) in ACTS.items():
-        if re.search(rf"\b({code}|{name})\b", q, re.I):
+        if re.search(rf"\b({code}|{re.escape(name)})\b", q, re.I):
             return code
     if re.search(r"\bit act\b", q, re.I):
         return "ITA"
@@ -195,7 +201,7 @@ def scope(q):
 
 REF = r"(?P<num>\d{1,5}(?:-?[a-z]{1,3})?)(?!\w)(?P<path>(?:\s*\(\s*[a-z0-9]+\s*\))*)"
 FIRST = re.compile(
-    r"(?<!\w)(?P<kind>arts?(?:icles?)?|sec(?:tions?)?s?|s|u/s|§§?|i\.?p\.?c|indian penal code|ica|coi|mva|bns|ita|cpa|hma|pocso|reg)\.?\s*(?:no\.?\s*)?[:#-]?\s*"
+    r"(?<!\w)(?P<kind>arts?(?:icles?)?|sec(?:tions?)?s?|s|u/s|§§?|i\.?p\.?c|indian penal code|ica|coi|mva|bns|ita|cpa|cal|hma|pocso|reg)\.?\s*(?:no\.?\s*)?[:#-]?\s*"
     + REF,
     re.I,
 )
@@ -251,8 +257,9 @@ def lookup(q):
         flags=re.I,
     )
     q = re.sub(r"\bIT Act\b", "ITA", q, flags=re.I)
+    q = re.sub(LABOUR_ACT, "CAL", q, flags=re.I)
     for short, (name, year) in ACTS.items():
-        q = re.sub(rf"\b(?:{name}|{short})\b(?:\s*,?\s*{year}\b)?", short, q, flags=re.I)
+        q = re.sub(rf"\b(?:{re.escape(name)}|{short})\b(?:\s*,?\s*{year}\b)?", short, q, flags=re.I)
     code = scope(q)
     if code == "OTHER":
         return [], ["This law is outside the indexed collection. No IPC substitution was made."]

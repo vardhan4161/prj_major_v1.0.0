@@ -7,6 +7,7 @@ import sys
 
 ROOT = "https://huggingface.co/datasets/GSMS-B/indian-legal-central-acts-corpus/blob/b0c93d5853ab11d4370a57a66d4697388a2d4475/data/acts/"
 FILES = {
+    "CAL": "1986-61_child_and_adolescent_labour_prohibition_and_regulation_act.json",
     "ICA": "1872-9_indian_contract_act_1872.json",
     "REG": "1908-16_registration_act.json",
     "HMA": "1955-25_hindu_marriage_act.json",
@@ -17,6 +18,8 @@ FILES = {
     "BNS": "2023-45_bharatiya_nyaya_sanhita_2023.json",
 }
 for code, filename in FILES.items():
+    if len(sys.argv) > 2 and code not in sys.argv[2:]:
+        continue
     act = json.loads((Path(sys.argv[1]) / filename).read_text(encoding="utf-8"))
     rows = []
     for section in act["sections"]:

@@ -25,7 +25,8 @@ def test_local_answer(query, expected):
     answer = SimpleNamespace(input_data=query, retrieved_evidence=[], rag_mode="agentic")
     local_question(answer)
     assert [item["source_id"] for item in answer.retrieved_evidence] == expected
-    assert all(sid in answer.final_answer for sid in expected)
+    assert all(item["provision"] in answer.final_answer for item in answer.retrieved_evidence)
+    assert all(f"[{sid}]" not in answer.final_answer for sid in expected)
 
 
 @pytest.mark.parametrize("query", ["identity theft", "receiving stolen goods", "theft by servant"])
