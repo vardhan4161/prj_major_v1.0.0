@@ -128,3 +128,11 @@ This project is for research purposes. Legal datasets used may have their own li
 ## Limitations
 
 See [LIMITATIONS.md](docs/LIMITATIONS.md) for known limitations.
+
+## Local Ollama on Windows
+
+Start Ollama, run `ollama pull qwen3:4b`, then run `run-local.cmd` from the project folder after installing dependencies. Check http://127.0.0.1:8001/api/ollama for model availability. No NVIDIA key is required for local use.
+
+The dashboard defaults to Local Ollama. Try “I am 18, can I drive a car?” and look for “Local answer with model-selected quote”. Local retrieval supplies the answer. Qwen selects quotations, suggests examples for the fundamental rights overview and selects passages during contract review. Direct provision lookups can skip generation. Missing models, failed calls and rejected quotes leave the local evidence available. Quote matching alone cannot establish legal correctness.
+
+Select Retrieval only to skip inference. Configured cloud provider explicitly sends input and evidence externally. The API accepts model_mode values local, retrieval or cloud. Older requests without model_mode retain the use_provider behavior.

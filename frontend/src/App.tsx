@@ -365,7 +365,18 @@ function App() {
   const [source,setSource]=useState('sample')
   const [busy,setBusy]=useState(false)
   const [problem,setProblem]=useState('')
-  const [provider,setProvider]=useState(false)
+  const [modelMode,setModelMode]=useState('local')
+  const [ollama,setOllama]=useState('Checking Ollama…')
+  useEffect(()=>{
+    if(modelMode!=='local') return
+    const controller=new AbortController()
+    const check=()=>fetch(API_BASE+'/ollama',{signal:controller.signal})
+      .then(r=>r.json()).then(data=>setOllama(data.available?'Qwen3 4B ready on this computer':data.message+'. Using local retrieval only.'))
+      .catch(()=>{if(!controller.signal.aborted)setOllama('Unable to check Ollama')})
+    void check()
+    const timer=setInterval(check,15000)
+    return ()=>{clearInterval(timer);controller.abort()}
+  },[modelMode])
   const [facts,setFacts]=useState(blankFacts)
   const [inspection,setInspection]=useState<{clauses:number,dates:{date:string,context:string}[]}|null>(null)
   function resetFacts(){setFacts(blankFacts);setInspection(null);setProblem('')}
@@ -441,7 +452,7 @@ function App() {
       const res = await fetch(`${API_BASE}/analyze`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ input_type: inputType, input_data: inputData, rag_mode: ragMode, use_provider: provider, facts:inputType==='contract'?{...facts,agreement:facts.agreement||null,receipt:facts.receipt||null,paid:facts.paid||null}:{} }),
+        body: JSON.stringify({ input_type: inputType, input_data: inputData, rag_mode: ragMode, model_mode: modelMode, facts:inputType==='contract'?{...facts,agreement:facts.agreement||null,receipt:facts.receipt||null,paid:facts.paid||null}:{} }),
       });
 
       if (!res.ok) {
@@ -629,7 +640,7 @@ function App() {
                   name="inputType"
                   value="question"
                   checked={inputType === 'question'}
-                  onChange={() => {setProvider(false); setInputType('question')}}
+                  onChange={() => {setModelMode(m=>m==='cloud'?'local':m); setInputType('question')}}
                 />
                 <span>🔍 Legal Question</span>
               </label>
@@ -639,7 +650,7 @@ function App() {
                   name="inputType"
                   value="contract"
                   checked={inputType === 'contract'}
-                  onChange={() => {setProvider(false); setInputType('contract')}}
+                  onChange={() => {setModelMode(m=>m==='cloud'?'local':m); setInputType('contract')}}
                 />
                 <span>📄 Contract Analysis</span>
               </label>
@@ -674,17 +685,24 @@ function App() {
 
           <div className="panel-section">
             <h2>Input</h2>
-            {inputType==='question' && <LawPicker choose={q=>{setQuestionInput(q);setProvider(false)}}/>}
+            {inputType==='question' && <LawPicker choose={q=>{setQuestionInput(q);setModelMode(m=>m==='cloud'?'local':m)}}/>}
             {inputType==='question' && <label className="law-picker">Try a sample question
               <select className="input-select" value="" disabled={busy} onChange={e=>{
                 setQuestionInput(e.target.value)
-                setProvider(false)
+                setModelMode(m=>m==='cloud'?'local':m)
               }}>
                 <option value="">Choose an example</option>
                 {examples.map(([question])=><option key={question} value={question}>{question}</option>)}
               </select>
             </label>}
-            {inputType==='question' && <label><input type="checkbox" checked={provider} onChange={e=>setProvider(e.target.checked)}/> Use configured model provider (sends question and evidence externally)</label>}
+            <label className="law-picker">Answer mode
+              <select className="input-select" value={modelMode} disabled={busy} onChange={e=>setModelMode(e.target.value)}>
+                <option value="local">Local Ollama · qwen3:4b</option>
+                <option value="retrieval">Retrieval only</option>
+                <option value="cloud">Configured cloud provider</option>
+              </select>
+            </label>
+            <p role="status">{modelMode==='local'?ollama:modelMode==='cloud'?'Sends your input and evidence to the external provider.':'No model calls.'}</p>
             {inputType === 'question' ? (
               <textarea
                 value={questionInput}
@@ -742,7 +760,6 @@ function App() {
                   <input type="date" className="input-select" value={facts[k]} onChange={e=>updateFact(k,e.target.value)}/>
                 </label>)}
                 <label><input type="checkbox" checked={facts.confirmed} onChange={e=>setFacts({...facts,confirmed:e.target.checked})}/> I checked the facts above for this contract.</label>
-                <label><input type="checkbox" checked={provider} onChange={e=>setProvider(e.target.checked)}/> Ask the configured model to select exact passages. This sends each clause and candidate sources externally.</label>
                 <small>Leave uncertain facts blank. Historical coverage is limited to Section 28. Payment dates apply to one invoice.</small>
               </fieldset>
             )}
