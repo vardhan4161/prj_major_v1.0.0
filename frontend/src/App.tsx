@@ -21,7 +21,7 @@ type Preview = {answer:string; verification:{summary:string}; note:string}
 
 interface AnalysisResult {
   preview?: Preview;
-  findings?: {number:number,page:number,start:number,end:number,text:string,obligations:string[],references:string[],candidate_titles:Record<string,string>,candidates:string[],issues:{status:string,topic:string,reason:string}[]}[]
+  findings?: {ai_note?:string,number:number,page:number,start:number,end:number,text:string,obligations:string[],references:string[],candidate_titles:Record<string,string>,candidates:string[],issues:{status:string,topic:string,reason:string}[]}[]
   analysis_id: string;
   status: string;
   input_type: string;
@@ -703,6 +703,7 @@ function App() {
               </select>
             </label>
             <p role="status">{modelMode==='local'?ollama:modelMode==='cloud'?'Sends your input and evidence to the external provider.':'No model calls.'}</p>
+            {inputType==='contract' && modelMode==='local' && <p>Qwen explains excerpts from the first 12 clauses. The local review covers all clauses.</p>}
             {inputType === 'question' ? (
               <textarea
                 value={questionInput}
@@ -846,6 +847,7 @@ function App() {
               {activeAnalysis.result.error && <p role="alert">{activeAnalysis.result.error}</p>}
               {activeAnalysis.result.findings?.map(r=><details key={r.number} className="finding">
                 <summary>Clause {r.number} · {r.issues.map(i=>i.status).join(', ')}</summary>
+                {r.ai_note && <p><b>AI note for review</b> {r.ai_note}</p>}
                 <p>Page {r.page}, offsets {r.start}–{r.end}</p>
                 {r.issues.map(i=><p key={i.topic}><b>{i.topic}</b> {i.reason}</p>)}
                 <p>{r.obligations.join(' ')}</p>
@@ -858,7 +860,7 @@ function App() {
               </details>)}
               {reading && <dialog open className="source-reader"><button onClick={()=>setReading(null)}>Close</button><h3>{reading.title}</h3><p>{reading.body}</p><a href={reading.url} target="_blank" rel="noreferrer">Source</a></dialog>}
               <div className="tab-content">
-                {activeAnalysis.result.generation && activeAnalysis.inputType==='question' && (
+                {activeAnalysis.result.generation && (activeAnalysis.inputType==='question' || activeAnalysis.result.generation.status!=='Local research') && (
                   <div className="generation-info">
                     <strong>{activeAnalysis.result.generation.status}</strong>
                     {activeAnalysis.result.generation.model && <span>{activeAnalysis.result.generation.model} · Finish {activeAnalysis.result.generation.finish_reason} · Budget {activeAnalysis.result.generation.max_tokens} tokens</span>}
@@ -883,7 +885,7 @@ function App() {
               <div className="generation-info" role="status">
                 <strong>Local answer ready</strong>
                 <span>{activeAnalysis.preview.verification.summary}</span>
-                <span>{activeAnalysis.preview.note} You can enter another question now.</span>
+                <span>{activeAnalysis.preview.note}</span>
               </div>
               <FinalAnswer preview answer={activeAnalysis.preview.answer} evidence={[]} verification={null} />
             </div>

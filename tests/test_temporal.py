@@ -217,3 +217,47 @@ def test_model_quotes_cannot_override_source():
     assert select_passages(dict(candidates=["367586"], issues=[], text=TERM), provider) == [
         dict(id="367586", quote=quote)
     ]
+
+
+@pytest.mark.parametrize("scenario", ["ok", "offline", "wrong_id", "retrieval"])
+def test_contract_local_generation(client, monkeypatch, scenario):
+    import json
+    from indian_legal_rag.llm import ollama, provider
+
+    calls = []
+
+    def generate(self, request):
+        calls.append(request)
+        if scenario == "offline":
+            return provider.LLMResponse(
+                "", "ollama", "qwen3:4b", success=False, error="Start Ollama"
+            )
+        notes = {
+            key: "Check the scope and deadline in the original clause."
+            for key in json.loads(request.prompt)
+        }
+        if scenario == "wrong_id":
+            notes["999"] = "A fabricated reference."
+        return provider.LLMResponse(json.dumps(notes), "ollama", "qwen3:4b")
+
+    monkeypatch.setattr(ollama.OllamaProvider, "generate", generate)
+    monkeypatch.setattr(
+        provider, "get_default_provider", lambda: pytest.fail("unexpected cloud call")
+    )
+    payload = dict(
+        input_type="contract",
+        input_data=SAMPLE,
+        model_mode="retrieval" if scenario == "retrieval" else "local",
+    )
+    base = "/api/analyze/" + client.post("/api/analyze", json=payload).json()["analysis_id"]
+    data = client.get(base + "/result").json()
+    assert data["status"] == "completed" and len(data["findings"]) == 11
+    assert len(calls) == int(scenario != "retrieval")
+    assert "Contract review for human assessment" in data["final_answer"]
+    assert ("AI clause notes" in data["final_answer"]) == (scenario == "ok")
+    assert "fabricated" not in data["final_answer"]
+    if scenario == "ok":
+        assert all(r.get("ai_note") for r in data["findings"])
+        pdf = PdfReader(BytesIO(client.get("/api/reports/" + data["pdf_report"]).content))
+        assert "AI clause notes" in pdf.pages[0].extract_text()
+        assert client.get("/api/reports/" + data["txt_report"]).text == data["final_answer"]
