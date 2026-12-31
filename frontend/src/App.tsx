@@ -17,7 +17,10 @@ interface WorkflowEvent {
   metadata: Record<string, any>;
 }
 
+type Preview = {answer:string; verification:{summary:string}; note:string}
+
 interface AnalysisResult {
+  preview?: Preview;
   findings?: {number:number,page:number,start:number,end:number,text:string,obligations:string[],references:string[],candidate_titles:Record<string,string>,candidates:string[],issues:{status:string,topic:string,reason:string}[]}[]
   analysis_id: string;
   status: string;
@@ -40,6 +43,7 @@ type InputType = 'question' | 'contract';
 type RAGMode = 'standard' | 'agentic';
 
 interface AnalysisState {
+  preview?: Preview;
   id: string;
   inputType: InputType;
   inputData: string;
@@ -222,7 +226,8 @@ function TokenUsage({ usage }: { usage: Record<string, number> }) {
   );
 }
 
-function FinalAnswer({ answer, evidence, verification }: {
+function FinalAnswer({ answer, evidence, verification, preview=false }: {
+  preview?: boolean;
   answer: string | null;
   evidence: any[];
   verification: any;
@@ -241,7 +246,7 @@ function FinalAnswer({ answer, evidence, verification }: {
   return (
     <div className="final-answer">
       <div className="answer-header">
-        <h3>Final Answer</h3>
+        <h3>{preview ? 'Local answer' : 'Final Answer'}</h3>
         {verification && (
           <span className={`verification-badge ${verification.overall_strength || 'unknown'}`}>
             Verification: {verification.overall_strength}
@@ -380,7 +385,7 @@ function App() {
   const [contractInput, setContractInput] = useState(DEMO_CONTRACT);
   const [isHealthy, setIsHealthy] = useState(false);
 
-  const eventSourceRef = useRef<EventSource | null>(null);
+  const streams = useRef(new Map<string, EventSource>());
 
   // Health check
   useEffect(() => {
@@ -399,10 +404,10 @@ function App() {
 
   // Cleanup on unmount
   useEffect(() => {
+    const open = streams.current
     return () => {
-      if (eventSourceRef.current) {
-        eventSourceRef.current.close();
-      }
+      open.forEach(stream=>stream.close())
+      open.clear()
     };
   }, []);
 
@@ -453,7 +458,7 @@ function App() {
         next.set(actualId, updated);
         return next;
       });
-      setActiveAnalysisId(actualId);
+      setActiveAnalysisId(current => current === analysisId ? actualId : current);
 
       // Connect to SSE
       connectSSE(actualId);
@@ -470,12 +475,9 @@ function App() {
   };
 
   const connectSSE = (analysisId: string) => {
-    if (eventSourceRef.current) {
-      eventSourceRef.current.close();
-    }
 
     const es = new EventSource(`${API_BASE}/analyze/${analysisId}/events`);
-    eventSourceRef.current = es;
+    streams.current.set(analysisId, es);
 
     // Listen for specific event types
     const eventTypes = [
@@ -505,6 +507,7 @@ function App() {
               next.set(analysisId, {
                 ...analysis,
                 events: newEvents,
+                preview: data.metadata?.preview ?? analysis.preview,
                 currentStage: stage,
                 progress,
                 status: type === 'error' ? 'failed' : 'running',
@@ -523,6 +526,7 @@ function App() {
       // Connection error - will retry or fallback to polling
       console.warn('SSE connection error, falling back to polling');
       es.close();
+      streams.current.delete(analysisId);
       pollResults(analysisId);
     };
   };
@@ -536,6 +540,12 @@ function App() {
         const data: AnalysisResult = await res.json();
         failures = 0
         if (data.status !== 'completed' && data.status !== 'failed') {
+          if (data.preview) setAnalyses(prev=>{
+            const next=new Map(prev)
+            const entry=next.get(analysisId)
+            if(entry) next.set(analysisId,{...entry,preview:data.preview})
+            return next
+          })
           setTimeout(poll, 2000)
           return
         }
@@ -588,6 +598,8 @@ function App() {
   };
 
   const activeAnalysis = activeAnalysisId ? analyses.get(activeAnalysisId) : null;
+  const pending = [...analyses.values()].filter(a=>a.status==='starting'||a.status==='running')
+  const duplicate = pending.some(a=>a.inputType===inputType && a.inputData.trim()===(inputType==='question'?questionInput:contractInput).trim())
   const stages = (activeAnalysis?.inputType ?? inputType) === 'question' ? STAGES : CONTRACT_STAGES;
 
   return (
@@ -737,11 +749,10 @@ function App() {
           <div className="panel-section">
             <button
               onClick={startAnalysis}
-              disabled={busy || activeAnalysis?.status === 'running' || activeAnalysis?.status === 'starting'}
+              disabled={busy || duplicate || pending.length>=2}
               className="start-btn"
             >
-              {activeAnalysis?.status === 'running' ? '🔄 Analysis Running...' :
-               activeAnalysis?.status === 'starting' ? '⏳ Starting...' :
+              {duplicate ? 'Analysis running…' : pending.length>=2 ? 'Two analyses running…' :
                '▶️ Start Analysis'}
             </button>
           </div>
@@ -848,6 +859,15 @@ function App() {
                 ]} />
               </div>
             </>
+          ) : activeAnalysis?.preview && activeAnalysis.status === 'running' ? (
+            <div className="tab-content">
+              <div className="generation-info" role="status">
+                <strong>Local answer ready</strong>
+                <span>{activeAnalysis.preview.verification.summary}</span>
+                <span>{activeAnalysis.preview.note} You can enter another question now.</span>
+              </div>
+              <FinalAnswer preview answer={activeAnalysis.preview.answer} evidence={[]} verification={null} />
+            </div>
           ) : activeAnalysis?.status === 'failed' ? (
             <div className="error-state">
               <h3>Analysis Failed</h3>
