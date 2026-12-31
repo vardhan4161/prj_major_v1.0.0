@@ -49,7 +49,7 @@ class OllamaProvider(LLMProvider):
             messages.append(dict(role="system", content=request.system_prompt))
         messages.append(dict(role="user", content=request.prompt))
         options = dict(
-            num_ctx=2048 if "schema" in request.metadata else 8192,
+            num_ctx=request.metadata.get("context", 2048 if "schema" in request.metadata else 8192),
             num_predict=request.max_tokens,
             temperature=request.temperature,
         )

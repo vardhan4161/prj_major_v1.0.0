@@ -118,3 +118,43 @@ def test_rights_local(monkeypatch, scenario):
         assert state.final_answer == original and "retained" in status
         if scenario == "timeout":
             assert "timed out" in status
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "question,count,mode",
+    [
+        ("IPC Section 302", 1, "local"),
+        ("Compare IPC Section 302 with its corresponding BNS provision", 2, "local"),
+        ("Compare BNS 103 with its IPC equivalent", 2, "local"),
+        ("IPC Section 302", 1, "retrieval"),
+        ("Article 19(1)(a)", 1, "local"),
+    ],
+)
+async def test_local_statutory_explanation(monkeypatch, question, count, mode):
+    calls = []
+
+    def generate(self, request):
+        calls.append(json.loads(request.prompt)["sources"])
+        return provider.LLMResponse(
+            json.dumps({"explanation": "A separate model explanation for testing."}),
+            "ollama",
+            "qwen3:4b",
+        )
+
+    monkeypatch.setattr(ollama.OllamaProvider, "generate", generate)
+    monkeypatch.setattr(provider, "get_default_provider", lambda: pytest.fail("cloud"))
+    monkeypatch.setattr(main, "save_review", lambda a: None)
+    tasks = BackgroundTasks()
+    response = await main.start_analysis(
+        main.AnalyzeRequest(input_type="question", input_data=question, model_mode=mode), tasks
+    )
+    await tasks()
+    state = main.analyses.pop(response.analysis_id)
+    assert state.status == "completed"
+    assert state.verification_result["verified_count"] == count
+    assert ("AI explanation" in state.final_answer) == (mode == "local")
+    assert len(calls) == int(mode == "local")
+    if count == 2:
+        assert set(calls[0]) == {"ipc-302", "bns-103"}
+        assert "103(1)" in state.final_answer
