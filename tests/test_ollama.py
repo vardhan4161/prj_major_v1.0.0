@@ -41,9 +41,15 @@ async def test_local_flow(monkeypatch, mode, scenario):
         if scenario == "timeout":
             raise httpx.ReadTimeout("timeout")
         sources = json.loads(body["messages"][-1]["content"])["sources"]
-        quote = json.dumps({"id": "mva-4", "quote": sources["mva-4"][:80]})
+        assert sources["mva-4"]["text"]
+        assert body["format"]["required"] == ["explanation"]
+        answer = json.dumps(
+            {
+                "explanation": "At 18 you meet the age requirement for a private car, but need a valid licence."
+            }
+        )
         return httpx.Response(
-            200, json=dict(done=True, done_reason="stop", message=dict(content=quote))
+            200, json=dict(done=True, done_reason="stop", message=dict(content=answer))
         )
 
     monkeypatch.setattr(
@@ -158,3 +164,45 @@ async def test_local_statutory_explanation(monkeypatch, question, count, mode):
     if count == 2:
         assert set(calls[0]) == {"ipc-302", "bns-103"}
         assert "103(1)" in state.final_answer
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("valid", [True, False])
+async def test_free_text_explanation(monkeypatch, valid):
+    question = "Can a child work in a factory?"
+    calls = []
+
+    def generate(self, request):
+        payload = json.loads(request.prompt)
+        calls.append(payload)
+        assert payload["question"] == question
+        assert request.max_tokens <= 384
+        content = (
+            {"explanation": "Article 24 prohibits factory employment of children under fourteen."}
+            if valid
+            else {"quote": "unmatched"}
+        )
+        return provider.LLMResponse(json.dumps(content), "ollama", "qwen3:4b")
+
+    monkeypatch.setattr(ollama.OllamaProvider, "generate", generate)
+    monkeypatch.setattr(provider, "get_default_provider", lambda: pytest.fail("cloud call"))
+    monkeypatch.setattr(main, "save_review", lambda a: None)
+    tasks = BackgroundTasks()
+    response = await main.start_analysis(
+        main.AnalyzeRequest(input_type="question", input_data=question, model_mode="local"), tasks
+    )
+    await tasks()
+    result = await main.get_result(response.analysis_id)
+    assert result["stage_status"]["LLM_GENERATION"] == ("completed" if valid else "fallback")
+    state = main.analyses.pop(response.analysis_id)
+    assert state.status == "completed"
+    assert len(calls) == 1 and len(calls[0]["sources"]) == 3
+    assert "coi-24" in calls[0]["sources"]
+    assert "coi-24" in state.final_answer
+    assert ("AI explanation" in state.final_answer) == valid
+    assert bool(state.generation.get("used")) == valid
+    assert any(
+        e.status == (main.EventStatus.COMPLETED if valid else main.EventStatus.FALLBACK)
+        for e in state.events
+        if e.stage == "LLM_GENERATION"
+    )

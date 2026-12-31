@@ -20,6 +20,7 @@ interface WorkflowEvent {
 type Preview = {answer:string; verification:{summary:string}; note:string}
 
 interface AnalysisResult {
+  stage_status?: Record<string,string>;
   preview?: Preview;
   findings?: {ai_note?:string,number:number,page:number,start:number,end:number,text:string,obligations:string[],references:string[],candidate_titles:Record<string,string>,candidates:string[],issues:{status:string,topic:string,reason:string}[]}[]
   analysis_id: string;
@@ -120,7 +121,7 @@ function StageIndicator({ stage, status, isActive }: {
       </div>
       <div className="stage-info">
         <div className="stage-label">{stage.icon} {stage.label}</div>
-        <div className="stage-status">{status === 'fallback' ? 'Local answer used' : status.charAt(0).toUpperCase() + status.slice(1)}</div>
+        <div className="stage-status">{status === 'fallback' ? 'Model output unused' : status.charAt(0).toUpperCase() + status.slice(1)}</div>
       </div>
     </div>
   );
@@ -809,7 +810,7 @@ function App() {
             <div className="workflow-stages">
               {stages.map((stage, idx) => {
                 const event = [...activeAnalysis.events].reverse().find(e => e.stage === stage.id);
-                const status = event ? event.status : activeAnalysis.status==='completed'?'skipped': (idx === 0 && activeAnalysis.status !== 'idle' ? 'running' : 'pending');
+                const status = activeAnalysis.result?.stage_status?.[stage.id] ?? event?.status ?? (activeAnalysis.status==='completed'?'skipped': (idx === 0 && activeAnalysis.status !== 'idle' ? 'running' : 'pending'));
                 const isActive = status === 'running';
                 return (
                   <StageIndicator

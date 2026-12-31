@@ -77,6 +77,16 @@ class Library:
             if sections:
                 docs = [DOCS[f"ipc-{n}"] for n in sections[:k]]
                 return [(doc, doc["body"], 1 / (61 + rank)) for rank, doc in enumerate(docs)]
+        # Link everyday child labour wording to the constitutional prohibition.
+        child_work = (
+            not cases
+            and instrument in (None, "COI")
+            and re.search(r"\b(child|children|minor|underage)\b", q, re.I)
+            and re.search(r"\b(factory|factories|mines?|hazardous)\b", q, re.I)
+            and re.search(r"\b(work\w*|employ\w*|labou?r|hir\w*)\b", q, re.I)
+        )
+        if child_work:
+            q += " prohibition employment children factories hazardous"
         # Avoid returning damages passages for unrelated fields based on a lone common term.
         terms = set(tokens(q))
         if not terms:
@@ -114,6 +124,12 @@ class Library:
                 scores[i] *= 0.45
         out = []
         seen = set()
+        if child_work and k > 0:
+            doc = DOCS["coi-24"]
+            out.append((doc, doc["body"], 1.0))
+            seen.add(doc["id"])
+            if k == 1:
+                return out
         for i in sorted(scores, key=scores.get, reverse=True):
             doc, body = self.rows[i]
             if not cases and (doc.get("omitted") or (instrument and doc.get("code") != instrument)):
