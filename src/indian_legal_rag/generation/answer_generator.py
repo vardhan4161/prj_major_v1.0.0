@@ -235,8 +235,15 @@ class AnswerGenerator:
                 continue
 
             if "results" in result.data:
-                count = result.data.get("count", 0)
+                rows = result.data["results"]
+                if not rows:
+                    # An empty case search must not cancel a successful statute lookup.
+                    continue
+                count = len(rows)
                 query = result.data.get("query", "")
+                if "case_id" in rows[0]:
+                    parts.append(f"Search '{query}': {count} cases found")
+                    continue
                 # Include provision names from top results
                 top_provisions = []
                 for item in result.data.get("results", [])[:3]:
@@ -329,11 +336,13 @@ Answer the question using ONLY the provided evidence. Cite sources as [SOURCE: s
 The source_id is the EXACT ID shown in the evidence (e.g., statute_candidates_123_0, dev_queries_456_8).
 If evidence is insufficient, start with "INSUFFICIENT_EVIDENCE: " and explain what's missing."""
 
+        from ..config import get_settings
+        llm = get_settings().llm
         request = LLMRequest(
             prompt=prompt,
             system_prompt=SYSTEM_PROMPT_LEGAL_QA,
-            temperature=0.0,
-            max_tokens=2048,
+            temperature=llm.temperature,
+            max_tokens=llm.max_tokens,
         )
 
         response = self.llm_provider.generate(request)
@@ -364,11 +373,13 @@ Answer the question using ONLY the provided evidence. Cite sources as [SOURCE: s
 The source_id is the EXACT ID shown in the evidence (e.g., statute_candidates_123_0, dev_queries_456_8).
 If evidence is insufficient, start with "INSUFFICIENT_EVIDENCE: " and explain what's missing."""
 
+            from ..config import get_settings
+            llm = get_settings().llm
             response = generate(
                 prompt=prompt,
                 system_prompt=SYSTEM_PROMPT_LEGAL_QA,
-                temperature=0.0,
-                max_tokens=2048,
+                temperature=llm.temperature,
+                max_tokens=llm.max_tokens,
             )
 
             if not response.success:

@@ -476,6 +476,11 @@ class NVIDIAProvider(LLMProvider):
                 tokens_used=tokens_used,
                 latency_ms=latency_ms,
                 metadata={
+                    "prompt_tokens": getattr(response.usage, "prompt_tokens", 0),
+                    "completion_tokens": getattr(response.usage, "completion_tokens", 0),
+                    "reasoning_tokens": getattr(
+                        getattr(response.usage, "completion_tokens_details", None), "reasoning_tokens", 0
+                    ),
                     "finish_reason": response.choices[0].finish_reason,
                 },
             )

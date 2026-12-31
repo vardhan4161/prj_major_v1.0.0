@@ -29,6 +29,7 @@ interface AnalysisResult {
   retrieved_evidence: any[];
   verification_result: any;
   token_usage: Record<string, number>;
+  generation?: {status: string; model?: string; finish_reason?: string; max_tokens?: number};
   latency_ms: number;
   pdf_report: string | null;
   txt_report: string | null;
@@ -228,6 +229,15 @@ function FinalAnswer({ answer, evidence, verification }: {
 }) {
   if (!answer) return <div className="no-answer">No answer generated yet</div>;
 
+  const sourceNames = new Map(evidence?.map(e=>[e.source_id,e.provision?.split('.')[0]]))
+  const formatted = answer.split('\n').map((raw,i)=>{
+    const line = raw.replace(/\*\*([^*]+)\*\*/g,'$1')
+      .replace(/\[SOURCE:\s*([^:\]]+)(:[^\]]+)?\]/g,(_,id,part)=>'['+(sourceNames.get(id)||id)+(part||'')+']')
+    if (/^https?:\/\/\S+$/.test(line)) return <div key={i}><a href={line} target="_blank" rel="noreferrer">Open source document</a></div>
+    if (/^(#{1,6}\s|\d+\. .* \|  Article)/.test(line)) return <h4 key={i}>{line.replace(/^#+\s*/,'')}</h4>
+    return <div key={i} className={line.startsWith('Example —')?'legal-example':''}>{line || <br/>}</div>
+  })
+
   return (
     <div className="final-answer">
       <div className="answer-header">
@@ -238,7 +248,7 @@ function FinalAnswer({ answer, evidence, verification }: {
           </span>
         )}
       </div>
-      <div className="answer-content" style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{answer}</div>
+      <div className="answer-content" style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{formatted}</div>
 
       {evidence && evidence.length > 0 && (
         <details className="evidence-section">
@@ -818,6 +828,13 @@ function App() {
               </details>)}
               {reading && <dialog open className="source-reader"><button onClick={()=>setReading(null)}>Close</button><h3>{reading.title}</h3><p>{reading.body}</p><a href={reading.url} target="_blank" rel="noreferrer">Source</a></dialog>}
               <div className="tab-content">
+                {activeAnalysis.result.generation && activeAnalysis.inputType==='question' && (
+                  <div className="generation-info">
+                    <strong>{activeAnalysis.result.generation.status}</strong>
+                    {activeAnalysis.result.generation.model && <span>{activeAnalysis.result.generation.model} · Finish {activeAnalysis.result.generation.finish_reason} · Budget {activeAnalysis.result.generation.max_tokens} tokens</span>}
+                    <span>{activeAnalysis.result.verification_result?.summary}</span>
+                  </div>
+                )}
                 <FinalAnswer
                   answer={activeAnalysis.result.final_answer}
                   evidence={activeAnalysis.result.retrieved_evidence}

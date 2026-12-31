@@ -266,6 +266,23 @@ class EvidencePolicy:
             # Mock mode - assume source exists
             source_content = quoted_text or ""
 
+        if self.require_source_validation and self.legal_tools:
+            from ..citations import SOURCES, pinpoint
+            normalized = " ".join(source_content.split())
+            path = cite_dict.get("pinpoint")
+            if path:
+                doc = SOURCES.get(lookup_id)
+                hit = pinpoint(doc["code"], doc["number"], path) if doc else None
+                if not hit or len(hit.passages) != 1 or hit.passages[0] not in normalized:
+                    citation.status = CitationStatus.SOURCE_NOT_FOUND
+                    citation.notes = "Missing or ambiguous pinpoint"
+                    return citation
+                source_content = normalized = hit.passages[0]
+            if quoted_text and " ".join(quoted_text.split()) not in normalized:
+                citation.status = CitationStatus.CONTENT_MISMATCH
+                citation.notes = "Quoted passage absent from cited source"
+                return citation
+
         # Step 2: Semantic support assessment
         support_score, metadata = self._assess_semantic_support(claim, source_content, quoted_text)
 
@@ -642,7 +659,13 @@ def extract_citations_from_answer(answer_text: str) -> list[dict[str, Any]]:
         citation_end = match.end()
 
         # Parse source_id and optional quoted text
-        if ':' in cite_content and '"' in cite_content:
+        clause_match = re.fullmatch(r"([^:]+):\s*(?:clause|sub-?section|para(?:graph)?)?\s*((?:\(\s*[a-z0-9]+\s*\)\s*)+)", cite_content, re.I)
+        pinpoint_path = None
+        if clause_match:
+            source_id = clause_match[1].strip()
+            pinpoint_path = ".".join(re.findall(r"[a-z0-9]+",clause_match[2].lower()))
+            quoted = None
+        elif ':' in cite_content and '"' in cite_content:
             # Format: source_id: "quoted text"
             parts = cite_content.split(':', 1)
             source_id = parts[0].strip()
@@ -673,6 +696,8 @@ def extract_citations_from_answer(answer_text: str) -> list[dict[str, Any]]:
                 # No sentence boundary found, use all preceding text (up to a reasonable limit)
                 claim = preceding_text[-200:] if len(preceding_text) > 200 else preceding_text
 
+        if pinpoint_path:
+            claim = preceding_text.splitlines()[-1].lstrip("- ").strip() if preceding_text else ""
         # Determine source type from ID prefix
         if source_id.isdigit() or source_id.startswith("statute_candidates"):
             source_type = "statute"
@@ -709,6 +734,7 @@ def extract_citations_from_answer(answer_text: str) -> list[dict[str, Any]]:
             "claim": claim,
             "quoted_text": quoted,
             "raw_citation": cite_content,
+            "pinpoint": pinpoint_path,
             "position": match.start(),
         })
 

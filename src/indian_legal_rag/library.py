@@ -78,6 +78,14 @@ class Library:
         return self.model.encode(texts, normalize_embeddings=True, show_progress_bar=False)
 
     def search(self, q, k=4, backend="rrf", cases=False):
+        # The sole bundled case deals with bank guarantees and contractual limitation.
+        if cases and not re.search(
+            r"\b(indusind|bank guarantees?|contractual limitation|enforcement restrictions|"
+            r"extinguish\w*|section 28|ica 28|scr-2016-11-700)\b",
+            q,
+            re.I,
+        ):
+            return []
         if not cases and (result := lookup(q)) is not None:
             return [(h.source, "\n".join(h.passages), 1.0) for h in result[0]][:k]
         topic = None if cases else identify(q)
@@ -120,6 +128,14 @@ class Library:
             for rank, (val, i) in enumerate(zip(values[0], ids[0])):
                 if val > 0.08:
                     scores[int(i)] = scores.get(int(i), 0) + 1 / (61 + rank)
+        # Rank direct title matches above incidental terms and downweight
+        # fragmentary tail chunks when richer context is available.
+        for i in scores:
+            doc, passage = self.rows[i]
+            overlap = len(terms.intersection(tokens(doc["title"])))
+            scores[i] *= 1 + 0.15 * min(overlap, 4)
+            if len(passage.split()) < 24 and len(doc["body"].split()) > 160:
+                scores[i] *= 0.45
         out = []
         seen = set()
         for i in sorted(scores, key=scores.get, reverse=True):

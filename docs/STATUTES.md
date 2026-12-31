@@ -47,3 +47,11 @@ The additional catalogs adapt [Indian Legal: Central Acts Corpus](https://huggin
 Select **Try a sample question** and **Start Analysis**. [Examples and expected provisions](../frontend/src/examples.json) are tested through the API by tests/test_extended_acts.py. The age examples distinguish meeting a minimum age from holding a licence. The private-car rule does not decide transport eligibility.
 
 Topic rules identify selected everyday scenarios. Agentic mode looks up related provisions separately. Local checks match quoted text and URLs to stored records. They do not validate legal conclusions. Explanations for the selected topics are written in advance. With provider opt-in, the model can select an additional excerpt for those topics. Only verbatim selections pass. Other provider questions can follow the existing generation pipeline. Exact references and topic rules precede general search. MiniLM is optional for open-ended retrieval. No external API key is required for the menu examples.
+
+## Fundamental rights overview
+
+Try “Explain the fundamental rights guaranteed under the Indian Constitution with relevant articles and real-life examples.” The [sample PDF](rights-example.pdf) was generated locally. Broad questions use a curated six-category overview, 19 linked provisions and one example per category. A query naming a specific article retains the existing citation route.
+
+With the provider enabled, the overview requests six short hypothetical examples grounded in the selected article texts. The app checks each returned quotation against the article and checks the group assignment and response structure. Missing groups, a reported token cutoff, a provider failure or a failed check retain the local examples. The status records which path supplied the answer. Neither a quote match nor the count of 19 local extracts establishes legal correctness of a summary or example. This count and the general answer generator's claim verification score measure different things.
+
+For general generated answers, set `LLM__MAX_TOKENS=4096` in the local .env file and restart to change the output budget. Provider limits still apply. When the provider signals a length cutoff, the question pipeline withholds the partial general answer. Try a narrower question or a larger supported budget. Generation metadata depends on what the provider reports.
