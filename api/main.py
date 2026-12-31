@@ -216,8 +216,56 @@ def add_event(
 # ============================================================
 
 
-async def run_question_analysis(analysis: AnalysisState):
+class ProgressProvider:
+    """Record the real model call without publishing raw provider errors."""
+
+    def __init__(self, provider, analysis):
+        self.provider = provider
+        self.analysis = analysis
+        self.failure = None
+
+    def generate(self, request):
+        add_event(
+            self.analysis.analysis_id,
+            "LLM_GENERATION",
+            EventType.STAGE_START,
+            EventStatus.RUNNING,
+            "Waiting for the configured model provider",
+        )
+        result = self.provider.generate(request)
+        if not result.success or not result.content.strip():
+            error = (result.error or "").lower()
+            if "timeout" in error or "timed out" in error:
+                self.failure = "Model request timed out. Retry or turn off the model provider for local search."
+            elif "401" in error or "403" in error:
+                self.failure = "Provider denied access. Check your API key and model access, then restart the backend."
+            elif "429" in error or "quota" in error:
+                self.failure = "Provider limit reached. Check your quota or retry later."
+            else:
+                self.failure = "No usable model answer. Check the model ID and provider availability or use local search."
+            add_event(
+                self.analysis.analysis_id,
+                "LLM_GENERATION",
+                EventType.STAGE_ERROR,
+                EventStatus.FAILED,
+                self.failure,
+            )
+            raise RuntimeError(self.failure)
+        add_event(
+            self.analysis.analysis_id,
+            "LLM_GENERATION",
+            EventType.LLM_GENERATION,
+            EventStatus.COMPLETED,
+            f"Model responded. Tokens used: {result.tokens_used}",
+        )
+        return result
+
+
+# FastAPI runs synchronous background tasks in its worker pool. Keep blocking
+# retrieval and provider requests off the loop serving health and SSE requests.
+def run_question_analysis(analysis: AnalysisState):
     """Run legal question analysis using existing RAG pipeline."""
+    progress_provider = None
     start_time = time.time()
     analysis.status = "running"
 
@@ -230,7 +278,6 @@ async def run_question_analysis(analysis: AnalysisState):
             EventStatus.RUNNING,
             f"Legal question received: {analysis.input_data[:100]}",
         )
-        await asyncio.sleep(0.1)
         add_event(
             analysis.analysis_id,
             "INPUT_RECEIVED",
@@ -263,13 +310,13 @@ async def run_question_analysis(analysis: AnalysisState):
         # Create provider based on settings
         from indian_legal_rag.llm.provider import get_default_provider
 
-        llm_provider = get_default_provider()
+        progress_provider = ProgressProvider(get_default_provider(), analysis)
 
         # Create answer generator with settings-based provider
         from indian_legal_rag.generation import create_answer_generator
 
         answer_generator = create_answer_generator(
-            llm_provider=llm_provider,
+            llm_provider=progress_provider,
             legal_tools=legal_tools,
         )
 
@@ -291,7 +338,6 @@ async def run_question_analysis(analysis: AnalysisState):
             EventStatus.RUNNING,
             "Normalizing query and identifying legal topics",
         )
-        await asyncio.sleep(0.1)
         add_event(
             analysis.analysis_id,
             "QUERY_UNDERSTANDING",
@@ -456,7 +502,7 @@ async def run_question_analysis(analysis: AnalysisState):
                 "reasoning_tokens": answer.reasoning_tokens,
             }
 
-        if answer.status.value == "error":
+        if progress_provider.failure or answer.status.value == "error":
             raise RuntimeError("Model failed")
         # Stage 5: Evidence Verification
         add_event(
@@ -492,25 +538,6 @@ async def run_question_analysis(analysis: AnalysisState):
                 EventStatus.SKIPPED,
                 "No citations to verify",
             )
-
-        # Stage 6: LLM Generation
-        add_event(
-            analysis.analysis_id,
-            "LLM_GENERATION",
-            EventType.STAGE_START,
-            EventStatus.RUNNING,
-            "Generating final answer with LLM",
-        )
-
-        # Already done in orchestrator
-        add_event(
-            analysis.analysis_id,
-            "LLM_GENERATION",
-            EventType.LLM_GENERATION,
-            EventStatus.COMPLETED,
-            f"Generation complete. Tokens: {analysis.token_usage.get('total', 0)}",
-            analysis.token_usage,
-        )
 
         # Stage 7: Report Generation
         add_event(
@@ -551,7 +578,8 @@ async def run_question_analysis(analysis: AnalysisState):
 
     except Exception:
         analysis.status = "failed"
-        analysis.error = (
+        analysis.final_answer = ""
+        analysis.error = (progress_provider and progress_provider.failure) or (
             "The configured provider or retrieval service failed. Check the local configuration."
         )
         analysis.latency_ms = (time.time() - start_time) * 1000
@@ -975,6 +1003,13 @@ def run_local(a):
                 EventType.VERIFICATION_RESULT,
             )
             if a.use_provider and a.retrieved_evidence:
+                add_event(
+                    a.analysis_id,
+                    "LLM_GENERATION",
+                    EventType.STAGE_START,
+                    EventStatus.RUNNING,
+                    "Waiting for the provider to select an excerpt",
+                )
                 event("LLM_GENERATION", provider_excerpt(a), EventType.LLM_GENERATION)
         save_review(a)
         event("REPORT_GENERATION", "PDF and text available", EventType.REPORT_GENERATED)

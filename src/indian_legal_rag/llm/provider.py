@@ -436,6 +436,8 @@ class NVIDIAProvider(LLMProvider):
                 self._client = OpenAI(
                     api_key=self.api_key,
                     base_url=self.base_url,
+                    timeout=60.0,
+                    max_retries=0,
                 )
             except ImportError:
                 raise ImportError("OpenAI package not installed. Run: pip install openai")

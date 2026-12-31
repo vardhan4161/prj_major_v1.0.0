@@ -477,6 +477,7 @@ function App() {
     eventTypes.forEach(type => {
       es.addEventListener(type, (event) => {
         try {
+          if (!event.data) return;
           const data: WorkflowEvent = JSON.parse(event.data);
           setAnalyses(prev => {
             const next = new Map(prev);
@@ -484,7 +485,7 @@ function App() {
             if (analysis) {
               const newEvents = [...analysis.events, data];
               const stage = data.stage;
-              const status = data.status;
+
               let progress = analysis.progress;
               const stages = inputType === 'question' ? STAGES : CONTRACT_STAGES;
               const stageIndex = stages.findIndex(s => s.id === stage);
@@ -496,7 +497,8 @@ function App() {
                 events: newEvents,
                 currentStage: stage,
                 progress,
-                status: status === 'failed' ? 'failed' : 'running'
+                status: type === 'error' ? 'failed' : 'running',
+                error: type === 'error' ? data.message : null
               });
             }
             return next;
@@ -516,11 +518,17 @@ function App() {
   };
 
   const pollResults = async (analysisId: string) => {
+    let failures = 0;
     const poll = async () => {
       try {
         const res = await fetch(`${API_BASE}/analyze/${analysisId}/result`);
-        if (!res.ok) return;
+        if (!res.ok) throw new Error('Unable to read the analysis result')
         const data: AnalysisResult = await res.json();
+        failures = 0
+        if (data.status !== 'completed' && data.status !== 'failed') {
+          setTimeout(poll, 2000)
+          return
+        }
 
         setAnalyses(prev => {
           const next = new Map(prev);
@@ -553,10 +561,17 @@ function App() {
           }
           return;
         }
-        setTimeout(poll, 2000);
-      } catch (e) {
-        console.error('Polling error:', e);
-        setTimeout(poll, 5000);
+      } catch {
+        if (++failures < 3) {
+          setTimeout(poll, 3000)
+          return
+        }
+        setAnalyses(prev => {
+          const next = new Map(prev)
+          const entry = next.get(analysisId)
+          if (entry && !entry.result) next.set(analysisId, {...entry,status:'failed',error:'Lost connection to the analysis. Check the backend window and try again.'})
+          return next
+        })
       }
     };
     poll();
@@ -823,7 +838,7 @@ function App() {
             </div>
           ) : (
             <div className="empty-state">
-              <p>Results will appear here after analysis completes</p>
+              <p role="status">{activeAnalysis?.events.at(-1)?.message || 'Results will appear here after analysis completes'}</p>
             </div>
           )}
         </section>
