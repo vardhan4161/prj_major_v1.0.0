@@ -1304,7 +1304,12 @@ def contract_review(a):
                 lines.append(f"Model-selected research excerpt [{entry['id']}]: {entry['quote']}")
         for sid in row["candidates"]:
             d = DOCS[sid]
-            lines += [f"Candidate only: {d['title']} [{sid}]", d["body"][:320], d["url"]]
+            excerpt = d["body"]
+            if len(excerpt) > 900:
+                preview = excerpt[:900]
+                boundary = max(preview.rfind(". "), preview.rfind(".\n"))
+                excerpt = (preview[:boundary+1] if boundary >= 400 else preview.rsplit(" ", 1)[0]) + " […]"
+            lines += [f"Candidate only: {d['title']} [{sid}]", excerpt, d["url"]]
         a.tool_trace.append(
             dict(
                 tool="Clause review",

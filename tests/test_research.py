@@ -100,3 +100,32 @@ def test_blind_export(tmp_path, monkeypatch):
     )
     assert len({r["code"] for r in ratings}) == 72
     assert all("mode" not in r and r["answer"] == "sample" for r in ratings)
+
+
+def test_employment_restrictions_and_pay_period():
+    from api import main
+
+    text = """EMPLOYMENT AGREEMENT
+1. Monthly salary is INR 50,000.
+2. The employee shall never work for a competitor after resignation.
+3. The employee shall have no right to initiate legal proceedings against the employer.
+4. The employee may work for a competitor after resignation."""
+    a = main.AnalysisState(
+        "sample",
+        "contract",
+        text,
+        "agentic",
+        model_mode="retrieval",
+        facts=main.Facts(
+            agreement="2025-01-01",
+            jurisdiction="India",
+            parties="Employer and Employee",
+            confirmed=True,
+        ),
+    )
+    main.contract_review(a)
+    assert "seventh day of the succeeding month" in a.final_answer
+    assert "Trade restrictions" in [i["topic"] for i in a.findings[1]["issues"]]
+    assert a.findings[1]["priority"] == "High"
+    assert any(i["status"] == "Potential conflict" for i in a.findings[2]["issues"])
+    assert all(i["topic"] != "Trade restrictions" for i in a.findings[3]["issues"])

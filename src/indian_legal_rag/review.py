@@ -269,7 +269,7 @@ def restraint(body, facts, temporal=True):
             v,
         )
     if not re.search(
-        r"(?i)never sue|not sue|not bring|barred|prohibited|time to sue|within .{0,30}days", body
+        r"(?i)no right to (?:initiate|bring|start) legal proceedings|never sue|not sue|not bring|barred|prohibited|time to sue|within .{0,30}days", body
     ):
         return "Review", "A mention of legal proceedings alone cannot establish a restriction.", v
     return (
@@ -361,7 +361,7 @@ def review(text, facts, agentic=True, temporal=True):
         checks = [
             (
                 r"\b(?:non[- ]?compet(?:e|ition)|restrain.{0,20}trade)\b|"
-                r"\b(?:shall not|must not|may not|cannot|agrees? not to|"
+                r"\b(?:shall never|must never|may never|shall not|must not|may not|cannot|agrees? not to|"
                 r"prohibited from|barred from|restricted from|undertakes? not to)\s+"
                 r"(?:(?:directly|indirectly|or)[, ]+)*"
                 r"(?:compet(?:e|ing)\b|(?:work(?:ing)?|join(?:ing)?|accept(?:ing)? employment|"
