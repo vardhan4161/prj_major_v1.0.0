@@ -129,3 +129,11 @@ def test_employment_restrictions_and_pay_period():
     assert a.findings[1]["priority"] == "High"
     assert any(i["status"] == "Potential conflict" for i in a.findings[2]["issues"])
     assert all(i["topic"] != "Trade restrictions" for i in a.findings[3]["issues"])
+
+
+def test_labelled_employment_preamble():
+    from indian_legal_rag.review import inspect_contract
+    text = "Agreement Date: 01 January 2025\r\nEmployer: TechVision Solutions Private Limited\r\nEmployee: Rahul Sharma\r\nGoverning Law: India\r\nEMPLOYMENT AGREEMENT"
+    facts = inspect_contract(text)
+    assert facts["parties"] == "TechVision Solutions Private Limited and Rahul Sharma"
+    assert not inspect_contract(text.replace("Rahul Sharma", ""))["parties"]

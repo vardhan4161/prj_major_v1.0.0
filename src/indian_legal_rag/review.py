@@ -126,6 +126,14 @@ def inspect_contract(text):
     parties = re.findall(
         r"(?im)^([A-Z][\w .&-]{2,90}?(?:Limited|LLP|Ltd\.?|Inc\.?))(?=,|\s*$)", text
     )
+    # Preserve line boundaries so the next field cannot become part of a name.
+    labelled = re.findall(
+        r"(?im)^[ \t]*(employer|employee)[ \t]*:[ \t]*([^\r\n]{2,200})$", text[:2000].replace("\r\n", "\n")
+    )
+    if len(labelled) == 2 and {role.lower() for role, _ in labelled} == {"employer", "employee"}:
+        names = [name.strip() for _, name in labelled]
+        if all(any(c.isalpha() for c in name) for name in names):
+            parties = names
     pair = re.search(
         r"(?i)\bbetween\s+([^,;\n]{2,90}?)(?:,([^;]{0,450}?))?\s+and\s+([^,;.]{2,90})(?=[,;.]|$)",
         introduction,
