@@ -777,7 +777,7 @@ function App() {
                   <input type="date" className="input-select" value={facts[k]} onChange={e=>updateFact(k,e.target.value)}/>
                 </label>)}
                 <label><input type="checkbox" checked={facts.confirmed} onChange={e=>setFacts({...facts,confirmed:e.target.checked})}/> I checked the facts above for this contract.</label>
-                <small>Leave uncertain facts blank. Historical coverage is limited to Section 28. Payment dates apply to one invoice.</small>
+                <small>Leave uncertain facts blank. Confirm the details above to enable dated Section 28 checks. Payment dates apply to one invoice.</small>
                 </fieldset>
               </fieldset>
             )}

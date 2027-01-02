@@ -1162,6 +1162,14 @@ def contract_review(a):
     summary = f"{count}/{total} version citations matched the local register. {covered}/{len(a.findings)} clauses have dated evidence."
     if not total:
         summary = "No dated legal evidence available for these clauses. Legal compliance has not been verified."
+        if (
+            not a.facts.confirmed
+            and a.facts.jurisdiction == "India"
+            and any(
+                i["topic"] == "Enforcement restrictions" for r in a.findings for i in r["issues"]
+            )
+        ):
+            summary = "Section 28 date check pending. Review and confirm the extracted facts, then run the analysis again."
     a.verification_result = dict(
         overall_strength="Source match" if count else "Needs review",
         verified_count=count,

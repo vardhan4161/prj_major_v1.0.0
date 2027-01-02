@@ -358,3 +358,40 @@ def test_uncertain_events(text):
     assert not {"paid", "agreement", "receipt", "confirmed"}.intersection(
         inspect_contract(text)["suggestions"]
     )
+
+
+def test_wrapped_notice_and_employment_sources():
+    text = """1. Salary
+The employer may withhold salary for 90 days.
+2. Employment bond
+The employee shall pay a penalty of Rs 500000 for resigning.
+3. Non-compete
+The employee shall not work for a competitor.
+4. General duties
+The employee shall perform assigned duties.
+5. Confidentiality
+The employee shall protect confidential information.
+6. Termination
+The employer may terminate immediately without notice. The employee must provide
+180 days of written notice before resignation.
+7. Restriction
+The employee shall never sue the employer.
+8. Limitation
+All rights shall expire after 30 days.
+9. Liquidated damages
+The employee shall pay liquidated damages for any breach.
+10. Indemnity
+The employee shall indemnify the employer.
+11. Force majeure
+Natural disasters may prevent performance.
+12. Governing law
+The laws of India apply."""
+    rows = review(text, facts(agreement="2025-01-01"))
+    assert [r["label"] for r in rows] == [f"Clause {i}" for i in range(1, 13)]
+    assert "180 days" in rows[5]["text"]
+    assert rows[5]["issues"][0]["topic"] == "Notice"
+    assert not rows[3]["candidates"]
+    assert rows[0]["issues"][0]["topic"] == "Wages"
+    assert all(i["topic"] != "Payment" for r in rows for i in r["issues"])
+    assert all(r["issues"][0]["version"] for r in rows[6:8])
+    assert any("Section 32." in t for t in rows[10]["candidate_titles"].values())

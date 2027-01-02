@@ -175,7 +175,12 @@ def clauses(text):
     validate(text)
     headings = list(re.finditer(r"(?im)^[ \t]*(?:clause|section)\s+\d+[a-z]?\b", text))
     if not headings:
-        headings = list(re.finditer(r"(?m)^[ \t]*\d+(?:\.\d+)*[.):]?[ \t]+(?=\S)", text))
+        headings = list(
+            re.finditer(
+                r"(?im)^[ \t]*\d+(?:\.\d+)*(?:[.):][ \t]+|[ \t]+(?!(?:(?:working|business|calendar)[ -]+)?(?:days?|months?|years?|weeks?|hours?|minutes?|percent|rupees?|inr)\b))(?=\S)",
+                text,
+            )
+        )
     offsets = [m.start() for m in headings] or [0]
     if len(offsets) > 500:
         raise ValueError("Split documents with more than 500 headings")
@@ -320,14 +325,34 @@ def review(text, facts, agentic=True, temporal=True):
             issues.append(
                 dict(status=status, reason=note, version=v, topic="Enforcement restrictions")
             )
-        if re.search(r"(?i)invoice|payment|\bpay\b", body):
+        if re.search(r"(?i)\binvoices?\b", body):
             status, note = payment(body, facts)
             issues.append(dict(status=status, reason=note, version=None, topic="Payment"))
+        if re.search(r"(?i)\b(salary|wages?)\b", body):
+            issues.append(
+                dict(
+                    topic="Wages",
+                    status="Review",
+                    reason="Check pay dates and any right to withhold wages against applicable employment law. Invoice rules do not determine salary rights.",
+                    version=None,
+                )
+            )
+        if re.search(r"(?i)\b(termination|resignation|resign)\b", body) and re.search(
+            r"(?i)\bnotice\b", body
+        ):
+            issues.append(
+                dict(
+                    topic="Notice",
+                    status="Review",
+                    reason="Compare both parties’ notice periods and any exceptions. Check applicable employment rules.",
+                    version=None,
+                )
+            )
         if not issues:
             issues.append(
                 dict(
                     status="Review",
-                    reason="No dated rule covers this clause. Inspect the suggested sources and any cross-references.",
+                    reason="No dated rule covers this clause. Review the wording and any cross-references.",
                     version=None,
                     topic="General",
                 )
@@ -390,20 +415,24 @@ def review(text, facts, agentic=True, temporal=True):
                     )
                 )
         refs = []
-        # A heading such as "13. Arbitration" is not a statute reference.
-        content = re.sub(
-            r"(?i)^\s*(?:(?:clause|section)\s+)?\d+(?:\.\d+)*[a-z]?[.):]?\s+", "", body
+        # Suggest statutes only for identified issues or explicit statutory references.
+        queries = list(matched)
+        queries.extend(
+            "Section " + n
+            for n in re.findall(
+                r"(?i)\bIndian Contract Act(?:,? 1872)?[, ]+section\s+(\d+[a-z]?)\b", body
+            )
         )
-        queries = [*matched, content]
         if agentic:
             if any(i["topic"] == "Payment" for i in issues):
                 queries.append("Section 55")
-            if re.search("penalty|liquidated damages", body, re.I):
-                queries.append("Section 74")
-            if re.search("breach", body, re.I):
+            if re.search(r"(?i)\bbreach\b", body):
                 queries.append("Section 73")
-            if re.search("consent", body, re.I):
-                queries.append("Section 14")
+            if re.search(r"(?i)force majeure", body):
+                queries.append("Section 32")
+            if re.search(r"(?i)indemnif|indemnity", body):
+                queries.append("Section 125")
+        queries = list(dict.fromkeys(queries))
         if foreign:
             queries = []
             matched = []
