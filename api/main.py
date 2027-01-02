@@ -1089,10 +1089,72 @@ def local_question(a):
 
 
 def explain_contract(a):
-    """Use one bounded inference. Never replace the clause review or its evidence."""
+    """Keep the full rule review and accumulate only validated, clause-keyed batches."""
+    size = 12
+    total = len(a.findings)
+    batches = (total + size - 1) // size
+    usage = {}
+    failures = []
+    successful = 0
+    budgets = 0
+    for index, start in enumerate(range(0, total, size), 1):
+        rows = a.findings[start : start + size]
+        message = f"Qwen batch {index} of {batches} · clauses {start + 1}–{start + len(rows)}"
+        if a.preview is not None:
+            a.preview["note"] = message
+        add_event(
+            a.analysis_id,
+            "LLM_GENERATION",
+            EventType.STAGE_START,
+            EventStatus.RUNNING,
+            message,
+            metadata={"batch": index, "batches": batches},
+        )
+        a.token_usage = {}
+        a.generation = {"status": "No response"}
+        explain_contract_batch(a, rows)
+        for key, value in a.token_usage.items():
+            usage[key] = usage.get(key, 0) + value
+        budgets += a.generation.get("max_tokens", 0)
+        if a.generation.get("used"):
+            successful += len(rows)
+        else:
+            failures.append(f"Batch {index} — {a.generation['status']}")
+            if a.generation.get("offline"):
+                break
+    a.token_usage = usage
+    status = f"Local AI notes for {successful} of {total} clauses"
+    if failures:
+        status += f". {total - successful} without AI notes. " + failures[0]
+    a.generation.update(
+        used=successful > 0,
+        complete=successful == total,
+        status=status,
+        max_tokens=budgets,
+        batches=batches,
+        attempted_batches=index,
+        finish_reason="partial"
+        if failures and successful
+        else a.generation.get("finish_reason", "unknown"),
+    )
+    lines = []
+    if successful:
+        lines = [
+            "AI clause notes for human review",
+            "Based on excerpts only. Check the complete clauses below. These notes are unverified.",
+        ]
+    if failures:
+        lines.extend([f"AI coverage — {successful} of {total} clauses", *failures])
+    for row in a.findings:
+        lines.append(
+            f"{row['label']} — {row.get('ai_note', 'No AI note. See local review below.')}"
+        )
+    a.final_answer = "\n".join(lines) + "\n\n" + a.final_answer
+
+
+def explain_contract_batch(a, rows):
     from indian_legal_rag.llm.provider import LLMRequest
 
-    rows = a.findings[:12]
     limit = min(1400, 4200 // len(rows))
     inputs = {}
     for row in rows:
@@ -1122,6 +1184,7 @@ def explain_contract(a):
         if not record_generation(a, result, budget):
             return
         if not result.success:
+            a.generation["offline"] = True
             a.generation["status"] = result.error or "Ollama unavailable"
             return
         notes = json.loads(result.content)
@@ -1136,18 +1199,9 @@ def explain_contract(a):
             )
         ):
             raise ValueError
-        lines = [
-            "AI clause notes for human review",
-            "Based on excerpts only. Check the complete clauses below. These notes are unverified.",
-        ]
         for row in rows:
-            key = str(row["number"])
-            row["ai_note"] = notes[key].strip()
-            lines.append(f"{row['label']} — {row['ai_note']}")
-        a.final_answer = "\n".join(lines) + "\n\n" + a.final_answer
-        a.generation.update(
-            used=True, status=f"Local AI notes for {len(rows)} of {len(a.findings)} clauses"
-        )
+            row["ai_note"] = notes[str(row["number"])].strip()
+        a.generation["used"] = True
     except (ValueError, KeyError, TypeError, AttributeError):
         a.generation["status"] = "Incomplete or invalid AI notes. Local review retained"
 
@@ -1267,7 +1321,7 @@ def run_local(a):
                     a.analysis_id,
                     "LLM_GENERATION",
                     EventType.LLM_GENERATION,
-                    EventStatus.COMPLETED if a.generation.get("used") else EventStatus.FALLBACK,
+                    EventStatus.COMPLETED if a.generation.get("complete") else EventStatus.FALLBACK,
                     a.generation["status"],
                 )
         else:

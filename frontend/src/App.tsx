@@ -121,7 +121,7 @@ function StageIndicator({ stage, status, isActive }: {
       </div>
       <div className="stage-info">
         <div className="stage-label">{stage.icon} {stage.label}</div>
-        <div className="stage-status">{status === 'fallback' ? 'Model output unused' : status.charAt(0).toUpperCase() + status.slice(1)}</div>
+        <div className="stage-status">{status === 'fallback' ? 'Check coverage' : status.charAt(0).toUpperCase() + status.slice(1)}</div>
       </div>
     </div>
   );
@@ -717,7 +717,7 @@ function App() {
               </select>
             </label>
             <p role="status">{modelMode==='local'?ollama:modelMode==='cloud'?'Sends your input and evidence to the external provider.':'No model calls.'}</p>
-            {inputType==='contract' && modelMode==='local' && <p>Qwen explains excerpts from the first 12 clauses. The local review covers all clauses.</p>}
+            {inputType==='contract' && modelMode==='local' && <p>Qwen reviews clause excerpts in batches of up to 12. The report shows which clauses received AI notes.</p>}
             {inputType === 'question' ? (
               <textarea
                 value={questionInput}

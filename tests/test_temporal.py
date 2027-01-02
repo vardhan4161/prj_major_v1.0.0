@@ -395,3 +395,40 @@ The laws of India apply."""
     assert all(i["topic"] != "Payment" for r in rows for i in r["issues"])
     assert all(r["issues"][0]["version"] for r in rows[6:8])
     assert any("Section 32." in t for t in rows[10]["candidate_titles"].values())
+
+
+@pytest.mark.parametrize("failure", ["none", "invalid", "offline"])
+def test_contract_batches(client, monkeypatch, failure):
+    import json
+    from indian_legal_rag.llm import ollama, provider
+
+    calls = []
+
+    def generate(self, request):
+        keys = list(json.loads(request.prompt))
+        calls.append(keys)
+        if len(calls) == 2 and failure == "offline":
+            return provider.LLMResponse("", "ollama", "qwen3:4b", success=False, error="offline")
+        notes = {k: f"Review the duty in clause {k}." for k in keys}
+        if len(calls) == 2 and failure == "invalid":
+            notes = {"1": "This is the wrong batch."}
+        return provider.LLMResponse(json.dumps(notes), "ollama", "qwen3:4b", tokens_used=10)
+
+    monkeypatch.setattr(ollama.OllamaProvider, "generate", generate)
+    text = "\n".join(f"{i}. Supplier shall deliver product {i}." for i in range(1, 26))
+    result = client.post(
+        "/api/analyze", json=dict(input_type="contract", input_data=text, model_mode="local")
+    )
+    data = client.get("/api/analyze/" + result.json()["analysis_id"] + "/result").json()
+    assert data["status"] == "completed" and len(data["findings"]) == 25
+    assert list(map(len, calls)) == ([12, 12] if failure == "offline" else [12, 12, 1])
+    assert data["token_usage"]["total"] == (10 if failure == "offline" else 30)
+    assert data["stage_status"]["LLM_GENERATION"] == (
+        "completed" if failure == "none" else "fallback"
+    )
+    assert (
+        sum("ai_note" in row for row in data["findings"])
+        == {"none": 25, "invalid": 13, "offline": 12}[failure]
+    )
+    assert ("Review the duty in clause 25." in data["final_answer"]) == (failure != "offline")
+    assert "wrong batch" not in data["final_answer"]
