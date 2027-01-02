@@ -22,7 +22,8 @@ type Preview = {answer:string; verification:{summary:string}; note:string}
 interface AnalysisResult {
   stage_status?: Record<string,string>;
   preview?: Preview;
-  findings?: {label?:string,ai_note?:string,number:number,page:number,start:number,end:number,text:string,obligations:string[],references:string[],candidate_titles:Record<string,string>,candidates:string[],issues:{status:string,topic:string,reason:string}[]}[]
+  assessment?: {profile:string,counts:Record<string,number>,missing:string[],conflicts:{field:string,detail:string}[]}
+  findings?: {priority?:string,actions?:string[],label?:string,ai_note?:string,number:number,page:number,start:number,end:number,text:string,obligations:string[],references:string[],candidate_titles:Record<string,string>,candidates:string[],issues:{status:string,topic:string,reason:string}[]}[]
   analysis_id: string;
   status: string;
   input_type: string;
@@ -346,7 +347,7 @@ function LawPicker({choose}:{choose:(q:string)=>void}) {
     <summary>Browse sections and articles</summary>
     <label>Law<select className="input-select" value={book} onChange={e=>{
       setBook(e.target.value);setEntries([]);setNotice('');setEntry('');setPart('');setParts([])
-    }}><option value="IPC">Indian Penal Code</option><option value="COI">Constitution of India</option><option value="MVA">Motor Vehicles Act</option><option value="BNS">Bharatiya Nyaya Sanhita</option><option value="ITA">Information Technology Act</option><option value="CAL">Child and Adolescent Labour Act</option><option value="CPA">Consumer Protection Act</option><option value="HMA">Hindu Marriage Act</option><option value="POCSO">POCSO Act</option><option value="REG">Registration Act</option><option value="ICA">Indian Contract Act</option></select></label>
+    }}><option value="IPC">Indian Penal Code</option><option value="COI">Constitution of India</option><option value="MVA">Motor Vehicles Act</option><option value="BNS">Bharatiya Nyaya Sanhita</option><option value="ITA">Information Technology Act</option><option value="TPA">Transfer of Property Act</option><option value="IPA">Indian Partnership Act</option><option value="ACA">Arbitration and Conciliation Act</option><option value="COW">Code on Wages</option><option value="CAL">Child and Adolescent Labour Act</option><option value="CPA">Consumer Protection Act</option><option value="HMA">Hindu Marriage Act</option><option value="POCSO">POCSO Act</option><option value="REG">Registration Act</option><option value="ICA">Indian Contract Act</option></select></label>
     <small>{notice}</small>
     <label>Provision<select className="input-select" value={entry} onChange={e=>{
       const d=entries.find(x=>x.id===e.target.value)
@@ -862,8 +863,16 @@ function App() {
               </div>
 
               {activeAnalysis.result.error && <p role="alert">{activeAnalysis.result.error}</p>}
+              {activeAnalysis.result.assessment && <section className="generation-info">
+                <strong>{activeAnalysis.result.assessment.profile} · Review priorities</strong>
+                <span>{Object.entries(activeAnalysis.result.assessment.counts).map(([key,n])=>key+' '+n).join(' · ')}</span>
+                {activeAnalysis.result.assessment.conflicts.map(c=><p key={c.field}><b>Possible conflict in {c.field.toLowerCase()}</b> — {c.detail}</p>)}
+                <span>Topics not detected — {activeAnalysis.result.assessment.missing.join(', ')||'None on this checklist'}</span>
+                <small>Check the full document and annexes. Topics may be optional. Review priority does not determine validity.</small>
+              </section>}
               {activeAnalysis.result.findings?.map(r=><details key={r.number} className="finding">
-                <summary>{r.label || 'Clause '+r.number} · {r.issues.map(i=>i.status).join(', ')}</summary>
+                <summary>{r.label || 'Clause '+r.number} · {r.priority} priority</summary>
+                {r.actions?.map(action=><p key={action}><b>Review action</b> — {action}</p>)}
                 {r.ai_note && <p><b>AI note for review</b> {r.ai_note}</p>}
                 <p>Page {r.page}, offsets {r.start}–{r.end}</p>
                 {r.issues.map(i=><p key={i.topic}><b>{i.topic}</b> {i.reason}</p>)}

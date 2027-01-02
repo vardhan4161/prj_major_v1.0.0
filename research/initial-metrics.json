@@ -1,0 +1,44 @@
+{
+  "encoder": "TF-IDF/FAISS",
+  "records": {
+    "IPC": 575,
+    "COI": 506,
+    "ICA": 268,
+    "TPA": 148,
+    "IPA": 74,
+    "ACA": 106,
+    "COW": 69,
+    "CAL": 29,
+    "MVA": 257,
+    "BNS": 358,
+    "ITA": 125,
+    "CPA": 107,
+    "HMA": 37,
+    "POCSO": 47,
+    "REG": 96
+  },
+  "standard": {
+    "precision3": 0.1806,
+    "recall3": 0.5208,
+    "rr3": 0.4931,
+    "searches": 1
+  },
+  "agentic": {
+    "precision3": 0.2778,
+    "recall3": 0.75,
+    "rr3": 0.6875,
+    "searches": 2.4583
+  },
+  "latest": {
+    "known": 7,
+    "correct": 3,
+    "unsupported": 3,
+    "incomplete": 6
+  },
+  "dated": {
+    "known": 7,
+    "correct": 7,
+    "unsupported": 0,
+    "incomplete": 6
+  }
+}

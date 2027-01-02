@@ -24,6 +24,10 @@ for doc in json.loads((ROOT / "provisions.json").read_text(encoding="utf-8")):
         )
 
 ACTS = {
+    "TPA": ("Transfer of Property Act", 1882),
+    "IPA": ("Indian Partnership Act", 1932),
+    "ACA": ("Arbitration and Conciliation Act", 1996),
+    "COW": ("Code on Wages", 2019),
     "CAL": ("Child and Adolescent Labour (Prohibition and Regulation) Act", 1986),
     "MVA": ("Motor Vehicles Act", 1988),
     "BNS": ("Bharatiya Nyaya Sanhita", 2023),
@@ -201,7 +205,7 @@ def scope(q):
 
 REF = r"(?P<num>\d{1,5}(?:-?[a-z]{1,3})?)(?!\w)(?P<path>(?:\s*\(\s*[a-z0-9]+\s*\))*)"
 FIRST = re.compile(
-    r"(?<!\w)(?P<kind>arts?(?:icles?)?|sec(?:tions?)?s?|s|u/s|§§?|i\.?p\.?c|indian penal code|ica|coi|mva|bns|ita|cpa|cal|hma|pocso|reg)\.?\s*(?:no\.?\s*)?[:#-]?\s*"
+    r"(?<!\w)(?P<kind>arts?(?:icles?)?|sec(?:tions?)?s?|s|u/s|§§?|i\.?p\.?c|indian penal code|ica|coi|mva|bns|ita|cpa|cal|tpa|ipa|aca|cow|hma|pocso|reg)\.?\s*(?:no\.?\s*)?[:#-]?\s*"
     + REF,
     re.I,
 )
@@ -257,6 +261,7 @@ def lookup(q):
         flags=re.I,
     )
     q = re.sub(r"\bIT Act\b", "ITA", q, flags=re.I)
+    q = re.sub(r"(?i)\b(?:Indian )?Partnership Act\b", "IPA", q)
     q = re.sub(LABOUR_ACT, "CAL", q, flags=re.I)
     for short, (name, year) in ACTS.items():
         q = re.sub(rf"\b(?:{re.escape(name)}|{short})\b(?:\s*,?\s*{year}\b)?", short, q, flags=re.I)

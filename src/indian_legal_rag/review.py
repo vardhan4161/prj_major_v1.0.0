@@ -448,6 +448,17 @@ def review(text, facts, agentic=True, temporal=True):
             for d, excerpt, _ in library().search("Indian Contract Act " + q, 2):
                 if d["id"] != "1224074" and d["id"] not in refs:
                     refs.append(d["id"])
+        if agentic and not foreign:
+            from .planner import routes
+
+            for issue, targets in routes(body):
+                for target in targets:
+                    if target.startswith("ICA "):
+                        continue
+                    hits = library().search(target, 1)
+                    queries.append(target)
+                    if hits and hits[0][0]["id"] not in refs:
+                        refs.append(hits[0][0]["id"])
         if matched:
             issues = [i for i in issues if i["topic"] != "General"]
         row.update(

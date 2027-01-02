@@ -142,3 +142,15 @@ Select Retrieval only to skip inference. Configured cloud provider explicitly se
 Stop both development servers and run `update-test-run.cmd` from the project folder on the feature/lexindia-temporal branch. The command checks for tracked changes, pulls fast-forward updates, installs Python requirements, runs npm ci (replaces frontend/node_modules), tests the backend, builds and lints the frontend, and makes a small synthetic JSON request to local qwen3:4b. It launches the dashboard only after success. Git updates are retained if a later step fails. This is a one-shot command. No background updater or external access to your computer is installed. Use `run-local.cmd` for a normal launch without update checks.
 
 Long contracts are processed sequentially. Invalid model output drops only that batch. A provider failure stops further model requests and keeps existing notes and all local findings. Long clauses still use excerpts. Check the coverage message and original wording.
+
+### Contract screening and research pilot
+
+Agentic review checks four agreement profiles for topics it could not detect and flags conflicting amounts and deadlines with clause references. Review the scope and exceptions manually. Try a rental agreement with “1. Monthly rent is INR 10000.” and “2. Monthly rent is INR 15000.” on separate lines. For questions try “Compare IPC 420 with BNS” or “When are monthly wages payable?” The IPC–BNS links are topic suggestions. Only the Indian Contract Act section 28 register supports dated version selection.
+
+See [the development study](research/paper.md) and [source attribution](docs/STATUTES.md). In Windows CMD from the project root, run the offline benchmark with the installed project environment.
+
+```cmd
+set "PYTHONUTF8=1" && .venv\Scripts\python.exe scripts\research_pilot.py --out outputs\pilot
+```
+
+Add `--ollama` for 72 local model requests with synthetic questions. Use a fresh output directory per run. Keep key.csv separate from ratings.csv until independent review is complete. The benchmark evaluates the retrieval component directly. The application's exact lookups, topic summaries and legal safeguards can produce different results.

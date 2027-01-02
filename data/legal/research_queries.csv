@@ -1,0 +1,25 @@
+domain,query,targets
+employment,When are monthly wages payable?,COW:17
+employment,Which deductions from salary are permitted?,COW:18
+employment,My employer delayed my paycheck. What governs payday?,COW:17
+employment,Can a former employee join a competitor?,ICA:27
+employment,Is a non-compete after resignation enforceable?,ICA:27
+employment,What does Indian law say about restraint of trade?,ICA:27
+rental,What are the duties of a tenant and landlord?,TPA:108
+rental,How much notice ends a lease where the contract is silent?,TPA:106
+rental,What obligations fall on the lessor?,TPA:108
+rental,What ends a month to month tenancy?,TPA:106 TPA:111
+rental,Can an occupier inspect the premises for defects?,TPA:108
+rental,What are the rights and liabilities of a lessee?,TPA:108
+partnership,What duties are owed between partners?,IPA:9 IPA:13
+partnership,What happens when a partner retires?,IPA:32
+partnership,Does an outgoing partner share subsequent profits?,IPA:37
+partnership,How should partners divide losses?,IPA:13
+partnership,Can members of a firm take part in management?,IPA:12
+partnership,Does a partner have authority to act as an agent of the firm?,IPA:18
+service,How are arbitrators appointed?,ACA:11
+service,Must an arbitration agreement be in writing?,ACA:7
+service,What is payable as liquidated damages for a breach?,ICA:74
+service,Which remedies protect the holder of an indemnity?,ICA:125
+service,Does force majeure excuse performance?,ICA:32 ICA:56
+service,What if a supplier promised an act that became impossible?,ICA:56

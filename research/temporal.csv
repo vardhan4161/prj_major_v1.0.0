@@ -1,0 +1,21 @@
+case,method,expected,predicted,known,correct,cited,supported,incomplete,unsupported,answerable,withheld,status,expected_status
+expiry-1997-01-07,latest,ICA28-1872-09-01,ICA28-2013-01-18,1,0,1,0,1,1,0,0,Potential conflict,Review
+expiry-1997-01-07,dated,ICA28-1872-09-01,ICA28-1872-09-01,1,1,1,1,1,0,0,0,Review,Review
+expiry-1997-01-08,latest,ICA28-1997-01-08,ICA28-2013-01-18,1,0,1,0,0,0,1,0,Potential conflict,Potential conflict
+expiry-1997-01-08,dated,ICA28-1997-01-08,ICA28-1997-01-08,1,1,1,1,0,0,1,0,Potential conflict,Potential conflict
+expiry-None,latest,,ICA28-2013-01-18,0,0,1,0,1,1,0,0,Potential conflict,Review
+expiry-None,dated,,,0,0,0,0,1,0,0,0,Review,Review
+guarantee-2013-01-17,latest,ICA28-1997-01-08,ICA28-2013-01-18,1,0,1,0,0,0,1,1,Review,Potential conflict
+guarantee-2013-01-17,dated,ICA28-1997-01-08,ICA28-1997-01-08,1,1,1,1,0,0,1,0,Potential conflict,Potential conflict
+guarantee-2013-01-18,latest,ICA28-2013-01-18,ICA28-2013-01-18,1,1,1,1,1,0,0,0,Review,Review
+guarantee-2013-01-18,dated,ICA28-2013-01-18,ICA28-2013-01-18,1,1,1,1,1,0,0,0,Review,Review
+guarantee-None,latest,,ICA28-2013-01-18,0,0,1,0,1,0,0,0,Review,Review
+guarantee-None,dated,,,0,0,0,0,1,0,0,0,Review,Review
+bar-1996-01-01,latest,ICA28-1872-09-01,ICA28-2013-01-18,1,0,1,0,0,0,1,0,Potential conflict,Potential conflict
+bar-1996-01-01,dated,ICA28-1872-09-01,ICA28-1872-09-01,1,1,1,1,0,0,1,0,Potential conflict,Potential conflict
+bar-2014-01-01,latest,ICA28-2013-01-18,ICA28-2013-01-18,1,1,1,1,0,0,1,0,Potential conflict,Potential conflict
+bar-2014-01-01,dated,ICA28-2013-01-18,ICA28-2013-01-18,1,1,1,1,0,0,1,0,Potential conflict,Potential conflict
+bar-None,latest,,ICA28-2013-01-18,0,0,1,0,1,1,0,0,Potential conflict,Review
+bar-None,dated,,,0,0,0,0,1,0,0,0,Review,Review
+exception-2025-01-01,latest,ICA28-2013-01-18,ICA28-2013-01-18,1,1,1,1,1,0,0,0,Review,Review
+exception-2025-01-01,dated,ICA28-2013-01-18,ICA28-2013-01-18,1,1,1,1,1,0,0,0,Review,Review

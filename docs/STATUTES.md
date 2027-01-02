@@ -59,3 +59,7 @@ For general generated answers, set `LLM__MAX_TOKENS=4096` in the local .env file
 ### Child and Adolescent Labour (Prohibition and Regulation) Act, 1986
 
 The CAL catalog contains 29 section records from [GSMS-B's central acts corpus](https://huggingface.co/datasets/GSMS-B/indian-legal-central-acts-corpus/blob/b0c93d5853ab11d4370a57a66d4697388a2d4475/data/acts/1986-61_child_and_adolescent_labour_prohibition_and_regulation_act.json) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Whitespace is normalized and section labels and lookup offsets are added. Rebuild with `python scripts/import_acts.py PATH_TO_ACTS CAL`. Check the current Schedule, rules and amendments separately. Try `CAL 3(2)(a)` and `CAL 3A`.
+
+### Contract research snapshots
+
+The Transfer of Property Act (TPA, 148 records), Indian Partnership Act (IPA, 74), Arbitration and Conciliation Act (ACA, 106) and Code on Wages (COW, 69) come from [GSMS-B, Indian Legal Central Acts Corpus](https://huggingface.co/datasets/GSMS-B/indian-legal-central-acts-corpus/tree/b0c93d5853ab11d4370a57a66d4697388a2d4475/data/acts) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The importer normalizes whitespace and section identifiers including 43-I, extracts headings and adds lookup metadata. Each source URL is stored in its catalog. With the pinned files in one folder, run `python scripts/import_acts.py PATH_TO_ACTS TPA IPA ACA COW`. These snapshots supply research leads. Check commencement, amendments, state legislation and transaction dates independently.

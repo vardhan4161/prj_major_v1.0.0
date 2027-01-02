@@ -7,6 +7,10 @@ import sys
 
 ROOT = "https://huggingface.co/datasets/GSMS-B/indian-legal-central-acts-corpus/blob/b0c93d5853ab11d4370a57a66d4697388a2d4475/data/acts/"
 FILES = {
+    "TPA": "1882-4_transfer_of_property_act_1882.json",
+    "IPA": "1932-9_indian_partnership_act.json",
+    "ACA": "1996-26_arbitration_and_conciliation_act_1996.json",
+    "COW": "2019-29_code_on_wages.json",
     "CAL": "1986-61_child_and_adolescent_labour_prohibition_and_regulation_act.json",
     "ICA": "1872-9_indian_contract_act_1872.json",
     "REG": "1908-16_registration_act.json",
@@ -24,7 +28,7 @@ for code, filename in FILES.items():
     rows = []
     for section in act["sections"]:
         title = section["section_title"].strip()
-        number = section["section_number"].upper()
+        number = section["section_number"].upper().replace("-", "")
         body = "\n".join(
             " ".join(line.split()) for line in section["text"].splitlines() if line.strip()
         )

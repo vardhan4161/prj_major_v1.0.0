@@ -125,6 +125,7 @@ class AnalysisState:
     facts: Facts = field(default_factory=Facts)
     use_provider: bool = False
     model_mode: str = "cloud"
+    assessment: dict = field(default_factory=dict)
     findings: list = field(default_factory=list)
     status: str = "pending"
     created_at: float = field(default_factory=time.time)
@@ -972,6 +973,17 @@ def explain_provisions(a):
             )
         if not 20 <= len(explanation) <= 1600 or re.search(r"https?://|[<>]", explanation, re.I):
             raise ValueError
+        from indian_legal_rag.screening import screen
+
+        checks = screen(explanation, a.input_data, evidence)
+        a.generation["claim_checks"] = checks
+        reasons = sorted({reason for item in checks for reason in item["reasons"]})
+        if reasons:
+            a.generation["status"] = "Explanation withheld — " + ", ".join(reasons)
+            return a.generation["status"]
+        a.verification_result["summary"] += (
+            f" {len(checks)} generated sentences screened for unsupported references, numbers and quotations. Meaning requires review."
+        )
         a.final_answer = (
             "AI explanation (check against the sources below)\n"
             + explanation
@@ -998,9 +1010,21 @@ def local_question(a):
                 r"(?i)\b(compare|corresponding|equivalent|counterpart|versus|vs)\b", a.input_data
             )
         ):
-            counterpart = {"ipc-302": "BNS 103", "bns-103": "IPC 302"}.get(hits[0]["source_id"])
-            if counterpart and re.search(r"(?i)\b" + counterpart.split()[0] + r"\b", a.input_data):
-                hits.extend(exact_lookup(counterpart)["results"])
+            from indian_legal_rag.crosswalk import related
+
+            links = related(hits[0]["source_id"], a.input_data)
+            if links:
+                lines.append(
+                    "Related provisions by "
+                    + links[0][1]
+                    + ". Compare wording, exceptions and commencement before applying either law."
+                )
+                for ref, _ in links:
+                    hits.extend(exact_lookup(ref)["results"])
+            elif re.search(r"(?i)\bBNS\b", a.input_data) and re.search(
+                r"(?i)\bIPC\b", a.input_data
+            ):
+                lines.append("No indexed counterpart. Do not assume equivalence.")
         if {h["source_id"] for h in hits} == {"ipc-302", "bns-103"} and all(
             h["passages"] == [DOCS[h["source_id"]]["body"]] for h in hits
         ):
@@ -1043,9 +1067,14 @@ def local_question(a):
     queries = [a.input_data]
     if a.rag_mode == "agentic" and "fundamental rights" in a.input_data.lower():
         queries += [f"Article {n}" for n in (14, 19, 21, 32)]
+    from indian_legal_rag.planner import research
+
     ids = set()
+    search_trace = []
     for q in queries:
-        for d, body, _ in library().search(q, 3):
+        results, steps = research(q, a.rag_mode == "agentic")
+        search_trace.extend(steps)
+        for d, body, _ in results:
             if d["id"] not in ids:
                 a.retrieved_evidence.append(
                     dict(
@@ -1083,9 +1112,7 @@ def local_question(a):
                 a.final_answer += "\n" + notice
                 notices.add(notice)
         a.final_answer += f"\n{ev['provision']}\n{ev['snippet']}\n{ev['url']}\n"
-    a.tool_trace = [
-        dict(tool="Local search", status="completed", arguments={"query": q}) for q in queries
-    ]
+    a.tool_trace = search_trace
 
 
 def explain_contract(a):
@@ -1208,7 +1235,10 @@ def explain_contract_batch(a, rows):
 
 def contract_review(a):
     text = contract_text(a.input_data)
+    from indian_legal_rag.assessment import assess, overview
+
     a.findings = review(text, a.facts, a.rag_mode == "agentic")
+    a.assessment = assess(text, a.findings)
     a.retrieved_evidence = evidence(a.findings)
     total = sum(i["version"] is not None for r in a.findings for i in r["issues"])
     count = len(a.retrieved_evidence)
@@ -1234,6 +1264,7 @@ def contract_review(a):
     )
     lines = [
         "Contract review for human assessment",
+        *overview(a.assessment),
         summary,
         "Source matching does not establish legal compliance.",
         "Reviewer inputs: " + a.facts.model_dump_json(),
@@ -1251,6 +1282,8 @@ def contract_review(a):
             "",
             f"{row['label']} (page {row['page']}, characters {row['start']}–{row['end']})",
             row["text"].strip(),
+            "Priority — " + row["priority"],
+            *["Review action — " + v for v in row["actions"]],
         ]
         for issue in row["issues"]:
             lines += [issue["topic"] + " — " + issue["status"] + ". " + issue["reason"]]
@@ -1462,6 +1495,10 @@ async def start_analysis(request: AnalyzeRequest, background_tasks: BackgroundTa
                         "pocso-",
                         "hma-",
                         "reg-",
+                        "tpa-",
+                        "ipa-",
+                        "cow-",
+                        "aca-",
                         "cal-",
                         "cpa-",
                         "ica-",
@@ -1560,6 +1597,7 @@ async def get_result(analysis_id: str):
         "rag_mode": analysis.rag_mode,
         "final_answer": analysis.final_answer,
         "findings": analysis.findings,
+        "assessment": analysis.assessment or None,
         "tool_trace": analysis.tool_trace,
         "retrieved_evidence": analysis.retrieved_evidence,
         "verification_result": analysis.verification_result,
